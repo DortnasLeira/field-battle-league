@@ -67,7 +67,7 @@ function BuscarPage() {
 
 
   // Shared availability filters (apply to teams and referees)
-  const [dayOfWeek, setDayOfWeek] = useState<string>("");
+  const [dayOfWeek, setDayOfWeek] = useState<typeof DAY_IDS[number] | "">("");
   const [period, setPeriod] = useState<Period | "">("");
   const [preferredTime, setPreferredTime] = useState<string>("");
 
@@ -100,7 +100,7 @@ function BuscarPage() {
   const cityKey = normalizeCity(city);
 
   const periodSlots = useMemo(
-    () => (period ? PERIODS.find((p) => p.id === period)!.slots : []),
+    () => (period ? PERIODS.find((p) => p.id === period)?.slots ?? [] : []),
     [period],
   );
   const availabilityActive = !!(dayOfWeek || period || preferredTime);
@@ -475,7 +475,7 @@ function BuscarPage() {
                             toast.error("Apenas perfis de Time podem desafiar outro time.");
                             return;
                           }
-                          const periodSlot = period ? PERIODS.find((p) => p.id === period)!.slots[0] : "";
+                          const periodSlot = period ? PERIODS.find((p) => p.id === period)?.slots[0] : "";
                           navigate({
                             to: "/desafios",
                             search: {

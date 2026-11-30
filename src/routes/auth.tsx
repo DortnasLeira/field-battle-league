@@ -18,7 +18,7 @@ export const Route = createFileRoute("/auth")({
       { name: "description", content: "Acesse sua conta PeladaPro com Google ou e-mail." },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>): { redirect?: string | undefined } => ({
     redirect: typeof s.redirect === "string" ? s.redirect : undefined,
   }),
   component: AuthPage,

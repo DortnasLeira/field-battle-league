@@ -20,9 +20,17 @@ import { RouteLoadingSkeleton } from "@/components/RouteLoadingSkeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { CityCombobox } from "@/components/CityCombobox";
+import { BioAssistant } from "@/components/BioAssistant";
 
 export const Route = createFileRoute("/perfil_/editar")({
-  head: () => ({ meta: [{ title: "Editar perfil — PeladaPro" }] }),
+  head: () => ({ meta: [
+    { title: "Editar perfil — PeladaPro" },
+    { name: "description", content: "Atualize fotos e informações do seu perfil e revise sua bio com OpenAI no PeladaPro." },
+    { property: "og:title", content: "Editar perfil — PeladaPro" },
+    { property: "og:description", content: "Edite seu perfil e crie uma bio para jogador, time, árbitro ou estabelecimento." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: PerfilPage,
 });
 
@@ -58,6 +66,7 @@ function PerfilPage() {
       </div>
 
       <ProfileEditor
+        key={activeProfile.id}
         profile={activeProfile}
         onSave={async (patch) => {
           await updateProfile(activeProfile.id, patch);
@@ -107,6 +116,9 @@ function ProfileEditor({
   }));
   
   const [uploading, setUploading] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const photoRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -149,11 +161,15 @@ function ProfileEditor({
   };
 
   const submit = async () => {
-    if (!form.name) {
+    if (saveLock.current || aiBusy || uploading) return;
+    if (!form.name.trim()) {
       toast.error("Informe o nome.");
       return;
     }
-    await onSave({
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      await onSave({
       name: form.name,
       nickname: form.nickname || null,
       bio: form.bio || null,
@@ -173,7 +189,13 @@ function ProfileEditor({
       preferred_foot: type === "player" ? form.preferred_foot || null : null,
       field_types: type === "player" ? (form.field_types.length ? form.field_types : null) : null,
       preferred_field: type === "team" ? (form.preferred_field || null) : null,
-    });
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível salvar o perfil. Seus dados foram preservados.");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -315,24 +337,27 @@ function ProfileEditor({
 
           {/* Linha 3 */}
           <div className="space-y-2">
-            <Label>Bio / Descrição</Label>
+            <Label htmlFor="profile-bio">Bio / Descrição</Label>
             <Textarea
+              id="profile-bio"
+              data-testid="profile-bio"
               rows={4}
               value={form.bio}
               onChange={(e) => setForm({ ...form, bio: e.target.value })}
               placeholder="Conte um pouco sobre você, seu time ou seu complexo."
               className="resize-none"
             />
+            <BioAssistant profileId={profile.id} name={form.name} city={form.city} bio={form.bio} onApply={(bio) => setForm((f: typeof form) => ({ ...f, bio }))} onBusyChange={setAiBusy} />
           </div>
         </div>
       </Card>
 
       <div className="flex items-center justify-between gap-4">
-        <Button variant="ghost" className="text-destructive" onClick={onDelete}>
+        <Button variant="ghost" className="text-destructive" onClick={onDelete} disabled={aiBusy || saving}>
           Excluir este perfil
         </Button>
-        <Button onClick={submit} className="bg-gradient-primary text-primary-foreground px-8 py-6 text-lg">
-          <Save className="mr-2 h-5 w-5" /> Salvar alterações
+        <Button onClick={submit} disabled={aiBusy || saving || !!uploading} className="bg-gradient-primary text-primary-foreground px-8 py-6 text-lg">
+          {saving ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Save className="mr-2 h-5 w-5" />} Salvar alterações
         </Button>
       </div>
     </div>

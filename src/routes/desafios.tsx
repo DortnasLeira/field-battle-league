@@ -35,7 +35,7 @@ function nextDateForDow(dow: Dow): string {
 }
 
 export const Route = createFileRoute("/desafios")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>): { opponent?: string | undefined; dow?: Dow | undefined; time?: string | undefined } => ({
     opponent: typeof s.opponent === "string" ? s.opponent : undefined,
     dow: typeof s.dow === "string" && (DOW_IDS as readonly string[]).includes(s.dow) ? (s.dow as Dow) : undefined,
     time: typeof s.time === "string" && /^\d{2}:\d{2}$/.test(s.time) ? s.time : undefined,
