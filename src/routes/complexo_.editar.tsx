@@ -12,9 +12,17 @@ import { useAuth } from "@/lib/auth";
 import { useProtectedAccess } from "@/lib/useProtectedAccess";
 import { RouteLoadingSkeleton } from "@/components/RouteLoadingSkeleton";
 import { CityCombobox } from "@/components/CityCombobox";
+import { BioAssistant } from "@/components/BioAssistant";
 
 export const Route = createFileRoute("/complexo_/editar")({
-  head: () => ({ meta: [{ title: "Editar estabelecimento — PeladaPro" }] }),
+  head: () => ({ meta: [
+    { title: "Editar estabelecimento — PeladaPro" },
+    { name: "description", content: "Atualize os dados do seu complexo esportivo e revise sua descrição com OpenAI." },
+    { property: "og:title", content: "Editar estabelecimento — PeladaPro" },
+    { property: "og:description", content: "Edite o nome, cidade, endereço e descrição do seu estabelecimento." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: EditVenuePage,
 });
 
@@ -32,12 +40,13 @@ function EditVenuePage() {
     redirectBack: "/perfil",
     deniedMessage: "Apenas contas Campo podem editar o estabelecimento.",
   });
-  const { session } = useAuth();
+  const { session, profiles } = useAuth();
   const navigate = useNavigate();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [form, setForm] = useState({ name: "", city: "", address: "", phone: "", bio: "" });
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
 
   useEffect(() => {
     if (access.status !== "ready") return;
@@ -66,7 +75,7 @@ function EditVenuePage() {
   }, [access.status, session]);
 
   const save = async () => {
-    if (!venue) return;
+    if (!venue || saving || aiBusy) return;
     if (!form.name.trim()) {
       toast.error("Nome é obrigatório.");
       return;
@@ -158,10 +167,13 @@ function EditVenuePage() {
               onChange={(e) => setForm((s) => ({ ...s, bio: e.target.value }))}
               placeholder="Conte sobre a estrutura do complexo."
             />
+            {profiles.find((p) => p.type === "field") && (
+              <BioAssistant profileId={profiles.find((p) => p.type === "field")?.id ?? ""} name={form.name} city={form.city} bio={form.bio} onApply={(bio) => setForm((s) => ({ ...s, bio }))} onBusyChange={setAiBusy} />
+            )}
           </div>
         </div>
         <div className="flex justify-end">
-          <Button onClick={save} disabled={saving} className="bg-gradient-primary text-primary-foreground">
+          <Button onClick={save} disabled={saving || aiBusy} className="bg-gradient-primary text-primary-foreground">
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Salvar alterações
           </Button>

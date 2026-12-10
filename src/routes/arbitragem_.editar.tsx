@@ -22,9 +22,17 @@ import { useProtectedAccess } from "@/lib/useProtectedAccess";
 import { RouteLoadingSkeleton } from "@/components/RouteLoadingSkeleton";
 import { CityCombobox } from "@/components/CityCombobox";
 import { cn } from "@/lib/utils";
+import { BioAssistant } from "@/components/BioAssistant";
 
 export const Route = createFileRoute("/arbitragem_/editar")({
-  head: () => ({ meta: [{ title: "Editar perfil de árbitro — PeladaPro" }] }),
+  head: () => ({ meta: [
+    { title: "Editar perfil de árbitro — PeladaPro" },
+    { name: "description", content: "Atualize seu perfil profissional de árbitro e revise sua bio com OpenAI." },
+    { property: "og:title", content: "Editar perfil de árbitro — PeladaPro" },
+    { property: "og:description", content: "Gerencie dados profissionais, certificações e disponibilidade de arbitragem." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: EditRefereePage,
 });
 
@@ -65,6 +73,7 @@ function EditRefereePage() {
   const [ref, setRef] = useState<Referee | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [newCert, setNewCert] = useState("");
 
   useEffect(() => {
@@ -141,7 +150,7 @@ function EditRefereePage() {
   };
 
   const save = async () => {
-    if (!ref) return;
+    if (!ref || saving || aiBusy) return;
     if (!ref.display_name.trim()) {
       toast.error("Nome de exibição é obrigatório.");
       return;
@@ -252,6 +261,9 @@ function EditRefereePage() {
               onChange={(e) => setRef({ ...ref, bio: e.target.value })}
               placeholder="Conte sua experiência, modalidades, federações…"
             />
+            {profiles.find((p) => p.type === "referee") && (
+              <BioAssistant profileId={profiles.find((p) => p.type === "referee")?.id ?? ""} name={ref.display_name} city={ref.city ?? ""} bio={ref.bio ?? ""} onApply={(bio) => setRef({ ...ref, bio })} onBusyChange={setAiBusy} />
+            )}
           </div>
           <div className="sm:col-span-2 flex items-center justify-between rounded-md border border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2">
@@ -358,7 +370,7 @@ function EditRefereePage() {
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={save} disabled={saving} className="bg-gradient-referee text-background shadow-glow-referee">
+        <Button onClick={save} disabled={saving || aiBusy} className="bg-gradient-referee text-background shadow-glow-referee">
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Salvar perfil
         </Button>

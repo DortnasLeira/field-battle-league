@@ -79,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Bootstrap session
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
+      setProfilesLoaded(false);
       setSession(s);
     });
     supabase.auth.getSession().then(({ data }) => {
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfiles = useCallback(async () => {
+    if (loading) return;
     if (!session?.user) {
       setProfiles([]);
       setActiveId(null);
@@ -113,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveId(null);
     }
     setProfilesLoaded(true);
-  }, [session]);
+  }, [session, loading]);
 
   useEffect(() => {
     refreshProfiles();
