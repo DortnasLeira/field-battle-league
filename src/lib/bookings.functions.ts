@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
-import { computeSlotPrice, parsePricingRules } from "@/lib/pricing";
+import { computeVenueSlotPrice, parsePricingRules } from "@/lib/pricing";
 
 export const createBookingCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -27,7 +27,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !sub) throw new Error("Campo não encontrado");
 
-    const { price, rule } = computeSlotPrice(
+    const { price, rule } = computeVenueSlotPrice(
       Number(sub.price_per_hour),
       parsePricingRules(sub.pricing_rules ?? []),
       data.scheduledAt,
@@ -35,9 +35,9 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
     const amountCents = Math.round(price * 100);
     if (!amountCents || amountCents < 50) throw new Error("Preço inválido para este campo");
 
-    // ───── Trava de Segurança: reserva atômica do slot (5 min) ─────
+    // Reserve the full hour before opening checkout.
     // RPC roda em uma transação com advisory lock + checagem de conflito.
-    // Se o slot estiver ocupado (confirmado ou pending recente de outra pessoa),
+    // Se o slot estiver ocupado (confirmado ou pending recente),
     // a função lança erro e o checkout do Stripe NÃO é aberto.
     const { data: bookingId, error: lockError } = await supabase.rpc(
       "reserve_sub_field_slot" as never,
@@ -75,7 +75,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
         mode: "payment",
         ui_mode: "embedded_page",
         return_url: data.returnUrl,
-        // Bloqueio expira em 5 minutos no banco; o Stripe respeita o mesmo limite.
+        // The database hold covers the 30-minute checkout window.
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // mínimo aceito pelo Stripe
         metadata: {
           kind: "sub_field_booking",
@@ -89,7 +89,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
 
       return session.client_secret;
     } catch (e) {
-      // Se o Stripe falhar, libera o bloqueio para não prender o slot por 5 min.
+      // Release the hold when checkout creation fails.
       await supabase
         .from("bookings")
         .delete()

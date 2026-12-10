@@ -1045,6 +1045,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      search_field_slots: {
+        Args: { _city: string; _day: string }
+        Returns: { field_id:string;field_name:string;venue_name:string;city:string;address:string|null;field_type:string;photo_url:string|null;base_price:number;pricing_rules:Json;starts_at:string;slot_time:string }[]
+      }
       cleanup_expired_pending_bookings: {
         Args: Record<PropertyKey, never>
         Returns: number

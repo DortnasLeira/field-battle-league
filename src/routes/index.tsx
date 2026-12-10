@@ -2,7 +2,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
   head: () => ({
-    meta: [{ title: "PeladaPro — Buscar" }],
+    meta: [{ title: "PeladaPro — Encontrar um campo" }],
   }),
-  component: () => <Navigate to="/buscar" replace />,
+  component: () => <Navigate to="/campos" replace />,
 });

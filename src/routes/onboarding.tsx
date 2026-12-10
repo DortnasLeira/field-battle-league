@@ -26,6 +26,9 @@ export const Route = createFileRoute("/onboarding")({
   head: () => ({
     meta: [{ title: "Configurar perfil — PeladaPro" }],
   }),
+  validateSearch: (s: Record<string, unknown>): {redirect?:string} => ({
+    redirect: typeof s.redirect === "string" && /^\/campos(?:\?|$)/.test(s.redirect) ? s.redirect : undefined,
+  }),
   component: OnboardingPage,
 });
 
@@ -45,6 +48,7 @@ const OPTIONS: Option[] = [
 ];
 
 function OnboardingPage() {
+  const { redirect } = Route.useSearch();
   const access = useProtectedAccess("auth", { authRedirect: "/auth" });
   const { session, profiles, upsertProfile, accountType, setAccountType } = useAuth();
   const navigate = useNavigate();
@@ -66,7 +70,8 @@ function OnboardingPage() {
           : accountType === "business_referee"
           ? "/arbitragem"
           : "/perfil";
-      navigate({ to: dest });
+      if (redirect) window.location.replace(redirect);
+      else navigate({ to: dest });
     }
   }, [access.status, accountType, profiles, navigate]);
 
@@ -181,7 +186,8 @@ function OnboardingPage() {
       toast.success("Perfil criado!");
       const dest =
         selected === "field" ? "/painel" : selected === "referee" ? "/arbitragem" : "/perfil";
-      navigate({ to: dest });
+      if (redirect) window.location.replace(redirect);
+      else navigate({ to: dest });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar perfil");
     }

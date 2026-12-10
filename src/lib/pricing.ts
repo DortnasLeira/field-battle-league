@@ -80,3 +80,12 @@ export function describeRule(r: PricingRule): string {
   const tag = r.mode === "fixed" ? `R$ ${Number(r.value).toFixed(2)}` : `+${Number(r.value)}%`;
   return `${r.name || "Horário nobre"} · ${tag}`;
 }
+
+/** Booking schedules use Brasília time, including when Stripe runs on a UTC host. */
+export function computeVenueSlotPrice(base: number, rules: PricingRule[], instant: string) {
+  const wallTime = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+  }).format(new Date(instant)).replace(" ", "T");
+  return computeSlotPrice(base, rules, wallTime);
+}
