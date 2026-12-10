@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
-import { computeSlotPrice, type PricingRule } from "@/lib/pricing";
+import { computeSlotPrice, parsePricingRules } from "@/lib/pricing";
 
 export const createBookingCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -29,7 +29,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
 
     const { price, rule } = computeSlotPrice(
       Number(sub.price_per_hour),
-      (sub as { pricing_rules?: PricingRule[] | null }).pricing_rules ?? [],
+      parsePricingRules(sub.pricing_rules ?? []),
       data.scheduledAt,
     );
     const amountCents = Math.round(price * 100);

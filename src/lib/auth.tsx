@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.from("active_profile").select("profile_id").eq("user_id", session.user.id).maybeSingle(),
       supabase.from("user_account_types" as never).select("account_type").eq("user_id", session.user.id).maybeSingle(),
     ]);
-    const list = (profs ?? []) as UserProfile[];
+    const list: UserProfile[] = (profs ?? []).map((profile) => ({ ...profile, gallery_urls: profile.gallery ?? [] }));
     setProfiles(list);
     setAccountTypeState(((acct as { account_type?: AccountType } | null)?.account_type) ?? null);
     if (act?.profile_id && list.some((p) => p.id === act.profile_id)) {
@@ -176,7 +176,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     async (id: string, patch: Partial<UserProfile>) => {
-      const { error } = await supabase.from("user_profiles").update(patch as never).eq("id", id);
+      const { gallery_urls, ...fields } = patch;
+      const payload = { ...fields, ...(gallery_urls !== undefined ? { gallery: gallery_urls } : {}) };
+      const { error } = await supabase.from("user_profiles").update(payload as never).eq("id", id);
       if (error) throw error;
       await refreshProfiles();
     },

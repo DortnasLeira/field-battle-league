@@ -100,7 +100,7 @@ function PublicVenueProfilePage() {
           .order("name"),
         supabase
           .from("user_profiles")
-          .select("photo_url,cover_url,gallery_urls")
+          .select("photo_url,cover_url,gallery_urls:gallery")
           .eq("user_id", venue.owner_user_id)
           .eq("type", "field")
           .maybeSingle(),

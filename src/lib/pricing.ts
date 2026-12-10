@@ -1,5 +1,6 @@
 // Shared pricing logic used by client (preview) and server (Stripe checkout).
 // Keep this file pure (no env / no I/O) so it is safe to import anywhere.
+import { z } from "zod";
 
 export type PricingRuleMode = "percent" | "fixed";
 
@@ -13,6 +14,17 @@ export type PricingRule = {
   mode: PricingRuleMode;
   value: number; // percent surcharge (e.g. 30 = +30%) OR fixed BRL price for the hour
 };
+
+const pricingRuleSchema = z.object({
+  id: z.string(), name: z.string(), days: z.array(z.string()),
+  start: z.string(), end: z.string(), mode: z.enum(["percent", "fixed"]), value: z.number(),
+});
+
+export function parsePricingRules(value: unknown): PricingRule[] {
+  const result = z.array(pricingRuleSchema).safeParse(value);
+  if (!result.success) throw new Error("Configuração de preços inválida para este campo.");
+  return result.data;
+}
 
 const DAY_IDS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
