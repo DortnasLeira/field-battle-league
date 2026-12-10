@@ -99,7 +99,7 @@ export function Header() {
           </div>
         </Link>
 
-        <nav className="ml-auto hidden items-center gap-1 md:flex">
+        <nav className="ml-auto hidden items-center gap-1 xl:flex">
           {links.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
@@ -122,7 +122,7 @@ export function Header() {
       </div>
 
       <nav
-        className="grid border-t border-border bg-surface md:hidden"
+        className="grid border-t border-border bg-surface xl:hidden"
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
       >
         {links.map(({ to, label, icon: Icon }) => (
@@ -179,11 +179,11 @@ function ProfileSwitcher() {
       >
         {activeProfile.avatar ?? PROFILE_TYPE_EMOJI[activeProfile.type]}
       </div>
-      <div className="hidden text-left leading-tight sm:block">
+      <div className="hidden min-w-0 max-w-44 text-left leading-tight sm:block">
         <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
           {PROFILE_TYPE_LABEL[activeProfile.type]}
         </div>
-        <div className="text-xs font-semibold">{activeProfile.nickname || activeProfile.name}</div>
+        <div className="line-clamp-2 break-words text-xs font-semibold" title={activeProfile.nickname || activeProfile.name}>{activeProfile.nickname || activeProfile.name}</div>
       </div>
       <ChevronsUpDown className="ml-1 h-3.5 w-3.5 text-muted-foreground" />
     </button>

@@ -41,34 +41,34 @@ function ReturnPage() {
   return (
     <div className="mx-auto max-w-md py-12 px-4 text-center">
       <Card className="p-8">
-        {status === "loading" && (
+        {session_id && status === "loading" && (
           <>
             <Loader2 className="mx-auto mb-4 h-14 w-14 animate-spin text-primary" />
             <h1 className="font-display text-2xl uppercase tracking-wider">Confirmando reserva</h1>
             <p className="mt-2 text-sm text-muted-foreground">Aguarde alguns segundos...</p>
           </>
         )}
-        {status === "ok" && (
+        {session_id && status === "ok" && (
           <>
             <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-primary" />
-            <h1 className="font-display text-2xl uppercase tracking-wider">Pagamento concluído</h1>
+            <h1 className="font-display text-2xl uppercase tracking-wider">{isBooking ? "Pagamento concluído" : "Retorno da assinatura"}</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {isBooking
                 ? message
                 : session_id
-                  ? "Sua assinatura foi processada. O selo PRO aparecerá no seu time em alguns segundos."
+                  ? "Consulte o status da assinatura no painel PRO."
                   : "Sessão não identificada."}
             </p>
           </>
         )}
-        {status === "error" && (
+        {(!session_id || status === "error") && (
           <>
             <AlertCircle className="mx-auto mb-4 h-14 w-14 text-destructive" />
             <h1 className="font-display text-2xl uppercase tracking-wider">Atenção</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{message}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{session_id ? message : "Sessão de pagamento não identificada."}</p>
           </>
         )}
-        <div className="mt-6 flex justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button asChild>
             <Link to={isBooking ? "/perfil" : "/pro"}>
               {isBooking ? "Ir para meu perfil" : "Ver assinatura"}

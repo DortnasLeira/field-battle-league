@@ -38,7 +38,20 @@ function PublicProfilePage() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [isLiked, setIsLiked] = useState(false);
+  const likeKey = session ? session.user.id + ":" + id : "";
+  const [likeState, setLikeState] = useState({ key: "", liked: false });
+  const [savingLike, setSavingLike] = useState(false);
+  const isLiked = likeState.key === likeKey && likeState.liked;
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    supabase.from("profile_likes").select("profile_id").eq("user_id", session.user.id).eq("profile_id", id).maybeSingle().then(({ data, error }) => {
+      if (!active) return;
+      if (error) { toast.error("Falha ao carregar a curtida."); return; }
+      setLikeState({ key: likeKey, liked: !!data });
+    });
+    return () => { active = false; };
+  }, [id, session?.user.id]);
 
   useEffect(() => {
     let cancel = false;
@@ -78,13 +91,21 @@ function PublicProfilePage() {
     }
   };
 
-  const handleLike = () => {
+  const handleLike = async () => {
     if (!session) {
       toast.error("Faça login para curtir este perfil.");
       navigate({ to: "/auth", search: { redirect: window.location.pathname } });
       return;
     }
-    setIsLiked(!isLiked);
+    if (savingLike || likeState.key !== likeKey) return;
+    setSavingLike(true);
+    const values = { user_id: session.user.id, profile_id: id };
+    const { error } = isLiked
+      ? await supabase.from("profile_likes").delete().match(values)
+      : await supabase.from("profile_likes").upsert(values, { ignoreDuplicates: true });
+    setSavingLike(false);
+    if (error) return toast.error("Falha ao salvar a curtida.");
+    setLikeState({ key: likeKey, liked: !isLiked });
     toast.success(isLiked ? "Curtida removida." : "Você curtiu este perfil!");
   };
 
@@ -122,7 +143,7 @@ function PublicProfilePage() {
             <Share2 className="mr-1.5 h-4 w-4" /> Compartilhar
           </Button>
           <Button 
-            onClick={handleLike} 
+            onClick={handleLike} aria-pressed={isLiked} disabled={savingLike || (!!session && likeState.key !== likeKey)}
             variant={isLiked ? "default" : "outline"} 
             size="sm" 
             className={cn("rounded-full", isLiked && "bg-red-500 hover:bg-red-600 text-white border-red-500")}

@@ -1,3 +1,4 @@
+import { availableOn } from "@/lib/refereeAvailability";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Award, Check, X, FileSignature, Trophy, Lock, CheckCircle2, Settings, Bell, Clock, Calendar } from "lucide-react";
@@ -58,18 +59,6 @@ function ArbitragemPage() {
   const isReferee =
     isBusinessAccount(accountType) && profiles.some((p) => p.type === "referee");
 
-  if (access.status === "loading") {
-    return <RouteLoadingSkeleton label="Carregando arbitragem" />;
-  }
-
-  // O guard global já redireciona quem não é árbitro. Este fallback evita flash de conteúdo.
-  if (!isReferee) {
-    return (
-      <Card className="border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
-        Esta área é exclusiva para árbitros.
-      </Card>
-    );
-  }
   // Demo: usa o árbitro mock vinculado à conta. Em produção, viria do perfil ativo.
   const me =
     referees.find((r) => r.name === (activeProfile?.name ?? "")) ??
@@ -85,8 +74,7 @@ function ArbitragemPage() {
   const { acceptRefereeRequest, declineRefereeRequest } = useStore.getState();
 
   // ===== Pedidos reais (DB) + notificações em tempo real =====
-  const { session } = useAuth();
-  const userId = session?.user.id;
+  const userId = access.status === "ready" && isReferee ? access.session?.user.id : undefined;
   const [dbHires, setDbHires] = useState<DbHire[]>([]);
   const [avail, setAvail] = useState<RefereeAvail | null>(null);
 
@@ -136,15 +124,15 @@ function ArbitragemPage() {
           const days = avail?.available_days ?? [];
           const times = avail?.available_times ?? [];
           const compatible =
-            (days.length === 0 || days.includes(h.hire_date)) &&
+            (days.length === 0 || availableOn(days, h.hire_date)) &&
             (times.length === 0 || times.includes(h.hire_time));
           if (compatible) {
             toast.success("🟨 Novo pedido compatível!", {
-              description: `${h.requester_name ?? "Solicitante"} · ${new Date(h.hire_date).toLocaleDateString("pt-BR")} ${h.hire_time}`,
+              description: `${h.requester_name ?? "Solicitante"} · ${new Date(h.hire_date + "T12:00:00").toLocaleDateString("pt-BR")} ${h.hire_time}`,
             });
           } else {
             toast("Novo pedido recebido", {
-              description: `${h.requester_name ?? "Solicitante"} · ${new Date(h.hire_date).toLocaleDateString("pt-BR")} ${h.hire_time} (fora da sua disponibilidade)`,
+              description: `${h.requester_name ?? "Solicitante"} · ${new Date(h.hire_date + "T12:00:00").toLocaleDateString("pt-BR")} ${h.hire_time} (fora da sua disponibilidade)`,
             });
           }
         },
@@ -165,12 +153,24 @@ function ArbitragemPage() {
     loadHires();
   };
 
+  if (access.status === "loading") {
+    return <RouteLoadingSkeleton label="Carregando arbitragem" />;
+  }
+
+  // O guard global já redireciona quem não é árbitro. Este fallback evita flash de conteúdo.
+  if (!isReferee) {
+    return (
+      <Card className="border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+        Esta área é exclusiva para árbitros.
+      </Card>
+    );
+  }
   const dbPending = dbHires.filter((h) => h.status === "pending");
 
   const isCompatible = (h: DbHire) => {
     const days = avail?.available_days ?? [];
     const times = avail?.available_times ?? [];
-    return (days.length === 0 || days.includes(h.hire_date)) &&
+    return (days.length === 0 || availableOn(days, h.hire_date)) &&
            (times.length === 0 || times.includes(h.hire_time));
   };
 
@@ -417,7 +417,7 @@ function DbHireCard({
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div className="rounded border border-border bg-surface p-2">
           <div className="font-mono text-[9px] uppercase text-muted-foreground"><Calendar className="mr-0.5 inline h-3 w-3" /> Data</div>
-          <div>{new Date(hire.hire_date).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" })}</div>
+          <div>{new Date(hire.hire_date + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" })}</div>
         </div>
         <div className="rounded border border-border bg-surface p-2">
           <div className="font-mono text-[9px] uppercase text-muted-foreground"><Clock className="mr-0.5 inline h-3 w-3" /> Horário</div>

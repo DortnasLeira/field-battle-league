@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useChildMatches, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/campo/$id")({
       { name: "description", content: "Veja preço, horários, regras de horário nobre e status do campo." },
     ],
   }),
-  component: FieldDetailsPage,
+  component: FieldRoute,
 });
 
 type SubField = {
@@ -60,6 +60,11 @@ const TYPE_LABEL: Record<string, string> = {
 const DAY_LABEL: Record<string, string> = {
   mon: "Seg", tue: "Ter", wed: "Qua", thu: "Qui", fri: "Sex", sat: "Sáb", sun: "Dom",
 };
+
+function FieldRoute() {
+  const children = useChildMatches();
+  return children.length ? <Outlet /> : <FieldDetailsPage />;
+}
 
 function FieldDetailsPage() {
   const { id } = Route.useParams();

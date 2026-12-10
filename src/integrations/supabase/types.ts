@@ -582,6 +582,12 @@ export type Database = {
           },
         ]
       }
+      profile_likes: {
+        Row: { user_id: string; profile_id: string }
+        Insert: { user_id: string; profile_id: string }
+        Update: { user_id?: string; profile_id?: string }
+        Relationships: []
+      }
       referees: {
         Row: {
           active: boolean
