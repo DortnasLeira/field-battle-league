@@ -353,7 +353,7 @@ function ChallengeGrid({ items, mode, empty }: { items: Challenge[]; mode: "rece
     );
   }
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 md:auto-rows-fr md:grid-cols-2">
       {items.map((c) => <ChallengeCard key={c.id} challenge={c} mode={mode} />)}
     </div>
   );
@@ -374,9 +374,9 @@ function ChallengeCard({ challenge, mode }: { challenge: Challenge; mode: "recei
   const cfg = statusConfig[challenge.status];
 
   return (
-    <Card className="relative overflow-hidden border-border bg-card p-5">
+    <Card className="relative flex flex-col overflow-hidden border-border bg-card p-5">
       <div className="absolute -right-12 -top-12 h-32 w-32 rounded-full bg-primary/5 blur-2xl" />
-      <div className="relative">
+      <div className="relative flex flex-1 flex-col">
         <div className="mb-4 flex items-start justify-between gap-2">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
@@ -398,7 +398,7 @@ function ChallengeCard({ challenge, mode }: { challenge: Challenge; mode: "recei
           </div>
           <div className="rounded-md border border-border bg-surface p-2.5">
             <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Onde</div>
-            <div className="font-display text-sm truncate">{field?.name}</div>
+            <div className="font-display text-sm break-words">{field?.name}</div>
           </div>
         </div>
 

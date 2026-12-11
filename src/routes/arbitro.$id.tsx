@@ -25,6 +25,7 @@ type HireRow = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+import { availableOn, dayLabel, localDate } from "@/lib/refereeAvailability";
 const DB_TIER_TO_LABEL: Record<string, RefereeTier> = {
   bronze: "Bronze",
   silver: "Prata",
@@ -104,7 +105,7 @@ function RefereeProfilePage() {
 
   useEffect(() => {
     if (referee) {
-      setHireDate(referee.availableDays[0] ?? "");
+      setHireDate(referee.availableDays.filter(day => /^\d{4}-/.test(day) && day >= localDate(new Date())).sort()[0] ?? "");
       setHireTime(referee.availableTimes[0] ?? "");
     }
   }, [referee?.id]);
@@ -168,6 +169,7 @@ function RefereeProfilePage() {
       toast.error("Selecione data e horário.");
       return;
     }
+    if (hireDate < localDate(new Date()) || !availableOn(referee.availableDays, hireDate) || !referee.availableTimes.includes(hireTime)) return toast.error("Escolha uma data e um horário disponíveis.");
     setSubmitting(true);
     const { error } = await supabase.from("referee_hires").insert({
       referee_id: referee.id,
@@ -299,7 +301,7 @@ function RefereeProfilePage() {
             <div className="mt-1 flex flex-wrap gap-1">
               {referee.availableDays.map((d) => (
                 <Badge key={d} variant="outline" className="border-border text-xs">
-                  {new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
+                  {dayLabel(d)}
                 </Badge>
               ))}
             </div>
@@ -431,14 +433,14 @@ function RefereeProfilePage() {
                     type="date"
                     value={hireDate}
                     onChange={(e) => setHireDate(e.target.value)}
-                    min={referee.availableDays[0]}
+                    min={localDate(new Date())}
                     list={`avail-${referee.id}`}
                   />
                   <datalist id={`avail-${referee.id}`}>
-                    {referee.availableDays.map((d) => <option key={d} value={d} />)}
+                    {referee.availableDays.filter(d => /^\d{4}-/.test(d)).map((d) => <option key={d} value={d} />)}
                   </datalist>
                   <p className="mt-1 text-[10px] text-muted-foreground">
-                    Disp.: {referee.availableDays.map((d) => new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })).join(", ")}
+                    Disp.: {referee.availableDays.map((d) => dayLabel(d)).join(", ")}
                   </p>
                 </div>
                 <div>

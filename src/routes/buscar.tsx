@@ -7,11 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 import { FiltersPanel } from "@/components/FiltersPanel";
-import { TeamBadge } from "@/components/TeamBadge";
-import { teams as mockTeams, referees as mockReferees, matches as mockMatches, type Referee } from "@/lib/mockData";
+import type { Tables } from "@/integrations/supabase/types";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+
+type Referee = Tables<"referees">;
+type Team = Pick<Tables<"teams">, "id" | "name" | "city" | "captain" | "founded" | "shield" | "preferred_days" | "preferred_times" | "rating">;
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, frameClass, type UserProfile } from "@/lib/auth";
 import { toast } from "sonner";
@@ -75,6 +77,14 @@ function BuscarPage() {
   const [refMaxPrice, setRefMaxPrice] = useState<string>("");
   const [refMinScore, setRefMinScore] = useState<string>("");
 
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [referees, setReferees] = useState<Referee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [opponent, setOpponent] = useState<Team | null>(null);
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const [players, setPlayers] = useState<UserProfile[]>([]);
   const { session, activeProfile } = useAuth();
   const navigate = useNavigate();
@@ -84,12 +94,23 @@ function BuscarPage() {
   };
 
   useEffect(() => {
-    supabase
-      .from("user_profiles")
-      .select("*")
-      .eq("type", "player")
-      .then(({ data }) => setPlayers((data ?? []) as UserProfile[]));
-  }, []);
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    Promise.all([
+      supabase.from("user_profiles").select("*").eq("type", "player"),
+      supabase.from("teams").select("id,name,city,captain,founded,shield,preferred_days,preferred_times,rating").order("name"),
+      supabase.from("referees").select("*").eq("active", true).order("display_name"),
+    ]).then(([players, teams, refs]) => {
+      if (!active) return;
+      setPlayers((players.data ?? []) as UserProfile[]);
+      setTeams(teams.data ?? []);
+      setReferees(refs.data ?? []);
+      setLoadError(Boolean(players.error || teams.error || refs.error));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [session?.user.id, retry]);
 
   // Auto-geolocation: prefill city from active profile
   useEffect(() => {
@@ -121,16 +142,16 @@ function BuscarPage() {
   };
 
   const filteredTeams = useMemo(() => {
-    const list = mockTeams.filter((t) => {
-      if (q && !t.name.toLowerCase().includes(q) && !t.captain.toLowerCase().includes(q)) return false;
-      if (cityKey && !normalizeCity(t.city).includes(cityKey)) return false;
-      if (dayOfWeek && !(t.preferredDays ?? []).includes(DAY_LABEL_PT[dayOfWeek])) return false;
-      if (!matchesTime(t.preferredTimes)) return false;
+    const list = teams.filter((t) => {
+      if (q && !t.name.toLowerCase().includes(q) && !(t.captain ?? "").toLowerCase().includes(q)) return false;
+      if (cityKey && !normalizeCity(t.city ?? "").includes(cityKey)) return false;
+      if (dayOfWeek && !t.preferred_days?.some(d => d === dayOfWeek || d === DAY_LABEL_PT[dayOfWeek])) return false;
+      if (!matchesTime(t.preferred_times)) return false;
       return true;
     });
     if (!availabilityActive) return list;
-    return [...list].sort((a, b) => rankByTime(a.preferredTimes) - rankByTime(b.preferredTimes));
-  }, [q, cityKey, dayOfWeek, period, preferredTime]);
+    return [...list].sort((a, b) => rankByTime(a.preferred_times) - rankByTime(b.preferred_times));
+  }, [teams, q, cityKey, dayOfWeek, period, preferredTime]);
 
   const filteredPlayers = useMemo(() => {
     // Players don't expose availability — hide them when availability filters are on.
@@ -147,25 +168,25 @@ function BuscarPage() {
   }, [players, q, cityKey, position, level, availabilityActive]);
 
   const filteredReferees = useMemo(() => {
-    const list = mockReferees.filter((r) => {
-      if (q && !r.name.toLowerCase().includes(q)) return false;
-      if (cityKey && !normalizeCity(r.city).includes(cityKey)) return false;
-      if (refMaxPrice && r.pricePerGame > Number(refMaxPrice)) return false;
+    const list = referees.filter((r) => {
+      if (q && !r.display_name.toLowerCase().includes(q)) return false;
+      if (cityKey && !normalizeCity(r.city ?? "").includes(cityKey)) return false;
+      if (refMaxPrice && r.price_per_game > Number(refMaxPrice)) return false;
       if (refMinScore && r.score < Number(refMinScore)) return false;
       if (dayOfWeek) {
-        const hasDay = (r.availableDays ?? []).some((d) => dayIdOfDate(d) === dayOfWeek);
+        const hasDay = (r.available_days ?? []).some((d) => d === dayOfWeek || dayIdOfDate(d) === dayOfWeek);
         if (!hasDay) return false;
       }
-      if (!matchesTime(r.availableTimes)) return false;
+      if (!matchesTime(r.available_times)) return false;
       return true;
     });
     if (!availabilityActive) return list;
     return [...list].sort((a, b) => {
-      const byTime = rankByTime(a.availableTimes) - rankByTime(b.availableTimes);
+      const byTime = rankByTime(a.available_times) - rankByTime(b.available_times);
       if (byTime !== 0) return byTime;
       return b.score - a.score;
     });
-  }, [q, cityKey, refMaxPrice, refMinScore, dayOfWeek, period, preferredTime]);
+  }, [referees, q, cityKey, refMaxPrice, refMinScore, dayOfWeek, period, preferredTime]);
 
 
   const isReferees = kind === "referees";
@@ -190,8 +211,6 @@ function BuscarPage() {
   const showPlayers = kind === "all" || kind === "players";
   const showReferees = kind === "all" || kind === "referees";
 
-  // Hire dialog
-  const [hireRef, setHireRef] = useState<Referee | null>(null);
   const canHire = activeProfile?.type === "team" || activeProfile?.type === "field";
 
   const onHireClick = (r: Referee) => {
@@ -200,7 +219,7 @@ function BuscarPage() {
       toast.error("Apenas perfis TIME ou CAMPO podem contratar árbitros.");
       return;
     }
-    setHireRef(r);
+    navigate({ to: "/arbitro/$id", params: { id: r.referee_id } });
   };
 
   return (
@@ -222,7 +241,7 @@ function BuscarPage() {
             />
           </div>
           <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
-            <TabsList>
+            <TabsList className="grid grid-cols-2 sm:flex">
               <TabsTrigger value="all">Tudo</TabsTrigger>
               <TabsTrigger value="players"><User className="mr-1 h-3.5 w-3.5" /> Jogadores</TabsTrigger>
               <TabsTrigger value="teams"><Users className="mr-1 h-3.5 w-3.5" /> Times</TabsTrigger>
@@ -378,13 +397,15 @@ function BuscarPage() {
         </div>
       </Card>
 
-      {showPlayers && (
+      {loading && <p role="status">Carregando cadastros…</p>}
+      {loadError && <div role="alert">Falha ao carregar cadastros. <Button variant="outline" onClick={() => setRetry(n => n + 1)}>Tentar novamente</Button></div>}
+      {showPlayers && !loading && (
         <section>
           <SectionHeader icon={<User className="h-4 w-4" />} title="Jogadores" count={filteredPlayers.length} />
           {filteredPlayers.length === 0 ? (
             <EmptyState text="Nenhum jogador encontrado." />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
               {filteredPlayers.map((p) => (
                 <PlayerCard
                   key={p.id}
@@ -398,65 +419,40 @@ function BuscarPage() {
         </section>
       )}
 
-      {showTeams && (
+      {showTeams && !loading && (
         <section>
           <SectionHeader icon={<Users className="h-4 w-4" />} title="Times" count={filteredTeams.length} />
           {filteredTeams.length === 0 ? (
             <EmptyState text="Nenhum time encontrado." />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
               {filteredTeams.map((t) => {
-                const yr = new Date().getFullYear();
-                const played = mockMatches.filter(
-                  (m) => m.status === "completed" && (m.homeId === t.id || m.awayId === t.id) && new Date(m.date).getFullYear() === yr,
-                );
-                let w = 0, d = 0;
-                played.forEach((m) => {
-                  const home = m.homeId === t.id;
-                  const my = home ? m.homeScore! : m.awayScore!;
-                  const opp = home ? m.awayScore! : m.homeScore!;
-                  if (my > opp) w++; else if (my === opp) d++;
-                });
-                const pct = played.length ? Math.round(((w * 3 + d) / (played.length * 3)) * 100) : 0;
-                const fieldLabel = t.preferredFieldName || "VISITANTE";
                 return (
                   <Card key={t.id} className="flex flex-col gap-3 border-border bg-card p-4">
                     <div className="flex items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-xl ring-1 ring-border">
-                        <span>{t.shield}</span>
+                        <span>{t.shield || "⚽"}</span>
                       </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         {/* Linha 1: nome */}
-                        <div className="font-display text-base uppercase tracking-wide truncate">{t.name}</div>
+                        <div className="font-display text-base uppercase tracking-wide break-words">{t.name}</div>
                         {/* Linha 2: cidade · aproveitamento · desde */}
                         <div className="flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                           <span className="inline-flex items-center gap-0.5"><MapPin className="h-3 w-3" /> {t.city}</span>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-0.5 text-foreground">
-                            {played.length ? `${pct}% em ${yr}` : `Sem jogos em ${yr}`}
-                          </span>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-0.5"><Calendar className="h-3 w-3" /> Desde {t.founded}</span>
+                          {t.founded && <span>Desde {t.founded}</span>}
                         </div>
                         {/* Linha 3: nota · campo preferido */}
                         <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
                           {typeof t.rating === "number" && (
                             <span className="inline-flex items-center gap-0.5 text-primary">
                               <Star className="h-3 w-3 fill-current" /> {t.rating.toFixed(1)}
-                              {t.reviews ? <span className="text-muted-foreground">({t.reviews})</span> : null}
                             </span>
                           )}
-                          <span className="text-muted-foreground">·</span>
-                          <span className={cn(
-                            "inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider",
-                            t.preferredFieldName ? "text-foreground" : "text-primary",
-                          )}>
-                            <Star className="h-3 w-3" /> {fieldLabel}
-                          </span>
+
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="mt-auto grid grid-cols-2 gap-2">
                       <Button
                         size="sm"
                         variant="outline"
@@ -469,21 +465,18 @@ function BuscarPage() {
                       <Button
                         size="sm"
                         className="bg-gradient-primary text-primary-foreground"
-                        onClick={() => {
+                        onClick={async () => {
                           if (!session) return requireLogin();
                           if (activeProfile?.type !== "team") {
                             toast.error("Apenas perfis de Time podem desafiar outro time.");
                             return;
                           }
-                          const periodSlot = period ? PERIODS.find((p) => p.id === period)?.slots[0] : "";
-                          navigate({
-                            to: "/desafios",
-                            search: {
-                              opponent: t.id,
-                              dow: dayOfWeek || undefined,
-                              time: preferredTime || periodSlot || undefined,
-                            },
-                          });
+                          const { data, error } = await supabase.from("team_members").select("team_id").eq("user_id", session.user.id);
+                          if (error) return toast.error("Falha ao carregar seus times.");
+                          const ids = (data ?? []).map(m => m.team_id).filter(id => id !== t.id);
+                          if (!ids.length) return toast.error("Você precisa participar de outro time para desafiar este adversário.");
+                          setMemberIds(ids);
+                          setOpponent(t);
 
                         }}
                         title="Desafiar este time"
@@ -499,21 +492,21 @@ function BuscarPage() {
         </section>
       )}
 
-      {showReferees && (
+      {showReferees && !loading && (
         <section>
           <SectionHeader icon={<Whistle className="h-4 w-4" />} title="Árbitros" count={filteredReferees.length} />
           {filteredReferees.length === 0 ? (
             <EmptyState text="Nenhum árbitro encontrado com esses filtros." />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
               {filteredReferees.map((r) => (
                 <RefereeCard
-                  key={r.id}
+                  key={r.referee_id}
                   r={r}
                   canHire={!!canHire}
                   authed={!!session}
                   onHire={() => onHireClick(r)}
-                  onView={() => navigate({ to: "/arbitro/$id", params: { id: r.id } })}
+                  onView={() => navigate({ to: "/arbitro/$id", params: { id: r.referee_id } })}
                 />
               ))}
             </div>
@@ -521,38 +514,29 @@ function BuscarPage() {
         </section>
       )}
 
-      <Dialog open={!!hireRef} onOpenChange={(o) => !o && setHireRef(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="font-display uppercase tracking-wide">Contratar árbitro</DialogTitle>
-            <DialogDescription>
-              Inicie o agendamento com <strong>{hireRef?.name}</strong> ({hireRef?.city}). Valor: R$ {hireRef?.pricePerGame} / jogo.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Data</Label>
-                <Input type="date" defaultValue={hireRef?.availableDays[0]} />
-              </div>
-              <div>
-                <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Horário</Label>
-                <select className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" defaultValue={preferredTime || undefined}>
-                  {hireRef?.availableTimes.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-            </div>
-            <div>
-              <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Mensagem (opcional)</Label>
-              <Input placeholder="Local, formato do jogo, etc." />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setHireRef(null)}>Cancelar</Button>
-            <Button onClick={() => { toast.success("Solicitação enviada ao árbitro!"); setHireRef(null); }}>
-              Enviar solicitação
-            </Button>
-          </DialogFooter>
+      <Dialog open={!!opponent} onOpenChange={open => { if (!open && !sending) setOpponent(null); }}>
+        <DialogContent><DialogHeader><DialogTitle>Desafiar {opponent?.name}</DialogTitle><DialogDescription>Escolha seu time e proponha um confronto.</DialogDescription></DialogHeader>
+          <form className="grid gap-3" onSubmit={async event => {
+            event.preventDefault();
+            if (!opponent || sending) return;
+            const form = new FormData(event.currentTarget);
+            setSending(true);
+            const { error } = await supabase.from("challenges").insert({
+              created_by_team_id: String(form.get("team")), opponent_team_id: opponent.id,
+              title: "Desafio contra " + opponent.name, visibility: "private", status: "pending",
+              scheduled_at: new Date(String(form.get("date"))).toISOString(), location: String(form.get("location")).trim(),
+              description: String(form.get("message")).trim() || null,
+            });
+            setSending(false);
+            if (error) return toast.error("Falha ao enviar o desafio.");
+            toast.success("Desafio enviado ao time."); setOpponent(null);
+          }}>
+            <label>Seu time<select name="team" required className="block w-full rounded-md border bg-background p-2">{teams.filter(t => memberIds.includes(t.id)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+            <label>Data e hora<Input type="datetime-local" name="date" required /></label>
+            <label>Campo ou local<Input name="location" required /></label>
+            <label>Mensagem (opcional)<Input name="message" /></label>
+            <Button disabled={sending}>{sending ? "Enviando…" : "Enviar desafio"}</Button>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
@@ -565,7 +549,7 @@ function PlayerCard({ p, onView, locked }: { p: UserProfile; onView: () => void;
   return (
     <Card className="flex items-center gap-3 border-border bg-card p-4">
       <div
-        className={cn("flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl text-xl", frameClass(p.frame))}
+        className={cn("flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xl", frameClass(p.frame))}
         style={{ background: p.color + "22", color: p.color }}
       >
         {p.photo_url ? (
@@ -575,8 +559,8 @@ function PlayerCard({ p, onView, locked }: { p: UserProfile; onView: () => void;
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="font-display text-base uppercase tracking-wide truncate">{p.name}</div>
-        {p.nickname && <div className="text-xs text-muted-foreground truncate">"{p.nickname}"</div>}
+        <div className="font-display text-base uppercase tracking-wide break-words">{p.name}</div>
+        {p.nickname && <div className="text-xs text-muted-foreground break-words">"{p.nickname}"</div>}
         <div className="mt-1 flex flex-wrap gap-1">
           {p.position && <Badge variant="outline" className="border-primary/40 text-primary">{p.position}</Badge>}
           {p.level && <Badge variant="outline" className="border-border">{p.level}</Badge>}
@@ -599,14 +583,14 @@ function RefereeCard({ r, canHire, authed, onHire, onView }: { r: Referee; canHi
   return (
     <Card className="flex flex-col gap-3 border-border bg-card p-4">
       <div className="flex items-start gap-3">
-        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-2xl">
-          {r.avatar}
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl">
+          ⚑
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="font-display text-base uppercase tracking-wide truncate">{r.name}</div>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="font-display text-base uppercase tracking-wide break-words">{r.display_name}</div>
             {r.certifications.length > 0 && (
-              <div className="flex flex-wrap justify-end gap-1 shrink-0">
+              <div className="flex flex-wrap gap-1">
                 {r.certifications.map((c) => (
                   <Badge key={c} variant="outline" className="border-primary/40 text-primary text-[10px]">
                     <Award className="mr-0.5 h-2.5 w-2.5" />{c}
@@ -615,22 +599,22 @@ function RefereeCard({ r, canHire, authed, onHire, onView }: { r: Referee; canHi
               </div>
             )}
           </div>
-          <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground truncate">
-            <MapPin className="mr-0.5 inline h-3 w-3" /> {r.city} · {r.experienceYears}a exp.
+          <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground break-words">
+            <MapPin className="mr-0.5 inline h-3 w-3" /> {r.city} · {r.experience_years}a exp.
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-0.5 text-primary">
               <Star className="h-3 w-3 fill-current" /> {r.score.toFixed(1)}
-              <span className="text-muted-foreground">({r.reviews})</span>
+              <span className="text-muted-foreground">({r.reviews_count})</span>
             </span>
             <span className="inline-flex items-center gap-0.5 font-mono text-[11px]">
-              <DollarSign className="h-3 w-3" />R$ {r.pricePerGame}/jogo
+              <DollarSign className="h-3 w-3" />R$ {r.price_per_game}/jogo
             </span>
           </div>
         </div>
 
       </div>
-      <div className="flex gap-2">
+      <div className="mt-auto grid grid-cols-2 gap-2">
         <Button
           size="sm"
           variant="outline"

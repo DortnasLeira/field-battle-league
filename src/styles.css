@@ -2,7 +2,7 @@
 @source "../src";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-theme="escuro"] *));
 
 @layer base {
   :root {
@@ -182,7 +182,7 @@
   [data-radix-select-content],
   [data-radix-menu-content],
   [data-radix-popper-content-wrapper] [cmdk-root] {
-    background-color: #11171c !important;
+    background-color: var(--popover) !important;
     color: var(--color-foreground);
     border-color: color-mix(in oklab, #f84713 25%, transparent);
   }
@@ -203,7 +203,7 @@
   [data-radix-menu-content] [data-state="open"][data-highlighted],
   [cmdk-root] [cmdk-item][data-selected="true"],
   [cmdk-root] [cmdk-item][aria-selected="true"] {
-    background-color: #f84713 !important;
+    background-color: var(--accent) !important;
     color: #ffffff !important;
   }
 }
@@ -215,7 +215,7 @@ select {
 }
 select option,
 datalist option {
-  background-color: #11171c;
+  background-color: var(--popover);
   color: var(--color-foreground);
 }
 select option:hover,
@@ -225,3 +225,64 @@ select option[selected] {
   background: #f84713 linear-gradient(0deg, #f84713, #f84713) !important;
   color: #ffffff !important;
 }
+
+:root[data-theme="claro"] {
+  color-scheme: light;
+  --background: #f4f6f2;
+  --foreground: #18251f;
+  --card: #ffffff;
+  --surface: #edf2eb;
+  --surface-elevated: #e0e9de;
+  --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --primary: #a54109;
+  --primary-foreground: white;
+  --accent: #aa3912;
+  --accent-foreground: white;
+  --secondary: #e3ebe2;
+  --secondary-foreground: var(--foreground);
+  --muted: #e8ede6;
+  --muted-foreground: #49594e;
+  --input: #9ba89e;
+  --border: #c9d3c9;
+  --ring: #ad490c;
+  --success: #227047;
+  --success-foreground: white;
+  --warning: #8a5700;
+  --warning-foreground: white;
+  --destructive: #b22635;
+  --referee: #886206;
+  --referee-foreground: white;
+  --tier-gold: #856400;
+  --tier-silver: #546475;
+  --tier-bronze: #814922;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: white;
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --gradient-primary: linear-gradient(135deg,#a74808,#ab351d);
+  --gradient-referee: linear-gradient(135deg,#856000,#74520a);
+  --gradient-surface: linear-gradient(180deg,#fff,var(--surface));
+}
+.stadium-switch { width: 58px; height: 44px; display: grid; align-items: center; cursor: pointer; }
+.stadium-sky {
+  position: relative; display: flex; align-items: flex-start; justify-content: space-between;
+  padding: 3px 7px; height: 28px; overflow: hidden; border-radius: 20px; border: 1px solid #517353;
+  color: #fff; background: linear-gradient(#86cde5 0 60%, #398456 61% 76%, #296942 77%);
+}
+.stadium-sky > svg:first-child { color: #fff3a1; fill: currentColor; }
+.stadium-sky > svg:nth-child(2) { opacity: 0; }
+.stadium-ball {
+  position: absolute; left: 2px; top: 1px; font: 21px/23px "Segoe UI Emoji",sans-serif;
+  transform: translateX(29px) rotate(150deg); transition: transform .32s ease;
+}
+:root:not([data-theme="claro"]) .stadium-sky { background: linear-gradient(#18283f 0 60%,#255345 61% 76%,#183e35 77%); }
+:root:not([data-theme="claro"]) .stadium-sky > svg:first-child { opacity: 0; }
+:root:not([data-theme="claro"]) .stadium-sky > svg:nth-child(2) { opacity: 1; }
+:root:not([data-theme="claro"]) .stadium-ball { transform: none; }
+@media (prefers-reduced-motion: reduce) { .stadium-ball { transition: none; } }

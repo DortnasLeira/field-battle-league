@@ -25,18 +25,18 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { session, profiles, loading } = useAuth();
+  const { session, profiles, profilesLoaded, loading } = useAuth();
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || (session && !profilesLoaded)) return;
     if (session) {
-      if (profiles.length === 0) navigate({ to: "/onboarding" });
+      if (profiles.length === 0) navigate({ to: "/onboarding", search: { redirect } });
       else if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) window.location.replace(redirect);
       else navigate({ to: "/" });
     }
-  }, [session, profiles, loading, navigate, redirect]);
+  }, [session, profiles, profilesLoaded, loading, navigate, redirect]);
 
   return (
     <div className="mx-auto max-w-md py-10">
@@ -56,7 +56,7 @@ function AuthPage() {
           className="w-full gap-2"
           onClick={async () => {
             const r = await lovable.auth.signInWithOAuth("google", {
-              redirect_uri: window.location.origin + "/auth",
+              redirect_uri: window.location.origin + "/auth" + window.location.search,
             });
             if (r.error) toast.error("Falha ao entrar com Google");
           }}

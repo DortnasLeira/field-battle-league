@@ -1,3 +1,4 @@
+import { initialThemeScript } from "@/components/ThemeSwitch";
 import { Outlet, createRootRoute, HeadContent, Scripts, Link } from "@tanstack/react-router";
 import { Header } from "@/components/Header";
 import { Toaster } from "@/components/ui/sonner";
@@ -59,8 +60,9 @@ export const Route = createRootRoute({
 
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: initialThemeScript }} />
         <HeadContent />
       </head>
       <body>

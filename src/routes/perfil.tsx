@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useChildMatches, Link } from "@tanstack/react-router";
 import { Trophy, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,8 +22,10 @@ export const Route = createFileRoute("/perfil")({
 });
 
 function PerfilPage() {
+  const children = useChildMatches();
   const access = useProtectedAccess("auth", { redirectBack: "/perfil" });
   if (access.status === "loading") return <RouteLoadingSkeleton label="Carregando perfil" />;
+  if (children.length && access.status === "ready") return <Outlet />;
   const { activeProfile } = access;
 
   if (!activeProfile) {
