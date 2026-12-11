@@ -280,10 +280,10 @@ function OwnerPanel() {
               <TabsTrigger
                 key={sf.id}
                 value={sf.id}
-                className="border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-gradient-primary data-[state=active]:text-primary-foreground"
+                className="border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
               >
                 <span className="font-semibold">{sf.name}</span>
-                <span className="ml-2 text-[10px] font-mono opacity-70">
+                <span className="ml-2 text-[10px] font-mono">
                   {TYPE_LABEL[sf.field_type]}
                 </span>
               </TabsTrigger>
@@ -569,7 +569,7 @@ function FieldManagementTab({
                 onClick={toggleActive}
                 className={`h-8 text-xs ${
                   local.active
-                    ? "bg-green-600 hover:bg-green-700 text-white"
+                    ? "bg-green-700 hover:bg-green-800 text-white"
                     : "bg-red-600 hover:bg-red-700 text-white"
                 }`}
               >

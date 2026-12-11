@@ -171,7 +171,7 @@ function DesafiosPage() {
         <TabsList className="bg-surface">
           <TabsTrigger value="received" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Inbox className="mr-2 h-4 w-4" /> Recebidos
-            {received.length > 0 && <span className="ml-2 rounded-full bg-background/20 px-1.5 text-[10px] font-bold">{received.length}</span>}
+            {received.length > 0 && <span className="ml-2 rounded-full border border-current px-1.5 text-[10px] font-bold">{received.length}</span>}
           </TabsTrigger>
           <TabsTrigger value="sent" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Send className="mr-2 h-4 w-4" /> Enviados

@@ -83,10 +83,10 @@
   --muted-foreground: oklch(0.68 0.015 250);
 
   --accent: oklch(0.65 0.22 35);
-  --accent-foreground: oklch(0.98 0 0);
+  --accent-foreground: #111;
 
   --destructive: oklch(0.62 0.24 25);
-  --destructive-foreground: oklch(0.98 0 0);
+  --destructive-foreground: #101010;
 
   --success: oklch(0.7 0.18 150);
   --success-foreground: oklch(0.15 0.01 250);
@@ -151,7 +151,7 @@
 }
 
 @layer utilities {
-  .bg-gradient-primary { background-image: var(--gradient-primary); }
+  .bg-gradient-primary { background-color: var(--primary); background-image: var(--gradient-primary); }
   .bg-gradient-surface { background-image: var(--gradient-surface); }
   .bg-gradient-hero { background-image: var(--gradient-hero); }
   .text-gradient-primary {
@@ -160,7 +160,7 @@
     background-clip: text;
     color: transparent;
   }
-  .bg-gradient-referee { background-image: var(--gradient-referee); }
+  .bg-gradient-referee { background-color: var(--referee); background-image: var(--gradient-referee); }
   .text-referee { color: var(--color-referee); }
   .bg-referee { background-color: var(--color-referee); color: var(--color-referee-foreground); }
   .border-referee { border-color: var(--color-referee); }
@@ -204,7 +204,7 @@
   [cmdk-root] [cmdk-item][data-selected="true"],
   [cmdk-root] [cmdk-item][aria-selected="true"] {
     background-color: var(--accent) !important;
-    color: #ffffff !important;
+    color: var(--accent-foreground) !important;
   }
 }
 
@@ -222,8 +222,8 @@ select option:hover,
 select option:focus,
 select option:checked,
 select option[selected] {
-  background: #f84713 linear-gradient(0deg, #f84713, #f84713) !important;
-  color: #ffffff !important;
+  background: var(--accent) !important;
+  color: var(--accent-foreground) !important;
 }
 
 :root[data-theme="claro"] {
@@ -252,6 +252,7 @@ select option[selected] {
   --warning: #8a5700;
   --warning-foreground: white;
   --destructive: #b22635;
+  --destructive-foreground: white;
   --referee: #886206;
   --referee-foreground: white;
   --tier-gold: #856400;

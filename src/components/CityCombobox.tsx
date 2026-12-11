@@ -190,7 +190,7 @@ export function CityCombobox({
                         setOpen(false);
                         setQuery("");
                       }}
-                      className="text-foreground data-[selected=true]:bg-accent data-[selected=true]:text-white aria-selected:bg-accent aria-selected:text-white"
+                      className="text-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
                     >
                       <Check
                         className={cn(
