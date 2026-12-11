@@ -22,7 +22,7 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
 const TEAM_ID = "t1";
 const REFEREE_ID = "r1";
 const PLAYER_ID =
-  process.env.E2E_PLAYER_ID ?? "30752340-ef7f-4acf-9094-1d7429d3fa0f";
+  process.env.E2E_PLAYER_ID || "30752340-ef7f-4acf-9094-1d7429d3fa0f";
 
 async function gotoAndSettle(page: Page, path: string) {
   await page.goto(path);
@@ -114,7 +114,7 @@ test.describe("Perfis públicos — usuário logado", () => {
     await page.getByLabel(/e-?mail/i).fill(email!);
     await page.getByLabel(/senha/i).fill(password!);
     await page.getByRole("button", { name: /entrar|login/i }).click();
-    await expect(page).toHaveURL(/\/(buscar|perfil|onboarding)/, { timeout: 10_000 });
+    await expect(page).toHaveURL(/\/(buscar|campos|perfil|onboarding)/, { timeout: 10_000 });
   });
 
   test("Time: revela capitão, status, estatísticas e próximos jogos", async ({

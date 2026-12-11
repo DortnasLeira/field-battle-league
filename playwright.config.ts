@@ -16,6 +16,12 @@ const baseURL =
   "https://id-preview--f03d0180-c43f-47ba-9b22-a8b83db1125d.lovable.app";
 
 export default defineConfig({
+  webServer: process.env.E2E_START_SERVER === "1" ? {
+    command: "bun run dev --host 127.0.0.1 --port 5173 --strictPort",
+    url: "http://127.0.0.1:5173/auth",
+    timeout: 120_000,
+    reuseExistingServer: false,
+  } : undefined,
   testDir: "./e2e",
   timeout: 30_000,
   fullyParallel: true,
