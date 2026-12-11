@@ -1,5 +1,4 @@
 # Roadmap
 
-- [ ] Corrigir erros atuais de navegação.
-- [ ] Adicionar criação e melhoria de bios com OpenAI nos quatro perfis, com revisão antes de salvar.
-- [ ] Testar os quatro perfis e verificar erros.
+- [ ] Criar documento HTML editável para apresentar perfis esportivos: jogador, time, árbitro e estabelecimento.
+- [ ] Validar conteúdo, responsividade, upload de imagens, download HTML e impressão em PDF do modelo.
