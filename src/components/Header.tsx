@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import { Trophy, MapPin, Swords, Shield, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Settings, Search, Award, BarChart3, Building2, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -84,7 +85,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 sm:gap-4 px-3 sm:px-6">
         <Link to="/campos" className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-md bg-gradient-primary shadow-glow">
             <span className="text-lg">⚽</span>
@@ -118,6 +119,7 @@ export function Header() {
           ))}
         </nav>
 
+        <ThemeSwitch />
         <ProfileSwitcher />
       </div>
 
