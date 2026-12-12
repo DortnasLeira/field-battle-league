@@ -1,13 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
-  Edit, Share2, Trophy, Users, Calendar, MapPin, Star, Activity, Footprints,
+  Edit, Share2, Trophy, Users, Calendar, MapPin, Star, Footprints,
   Lock, CheckCircle2, History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LeaguePlayerStats } from "@/components/LeaguePlayerStats";
 import { frameClass, PROFILE_TYPE_EMOJI, type UserProfile } from "@/lib/auth";
 import { useStore } from "@/lib/store";
 import { TeamBadge } from "@/components/TeamBadge";
@@ -27,9 +27,6 @@ export function PlayerDashboard({ profile, isOwner }: { profile: UserProfile; is
   const p = profile as PlayerExtras;
   const navigate = useNavigate();
   const { teams, matches, currentTeamId, fields } = useStore();
-
-  const seasons = ["2026", "2025", "2024"];
-  const [season, setSeason] = useState("2026");
 
   const myTeams = useMemo(
     () => teams.filter((t) => t.id === currentTeamId || t.id === "t4"),
@@ -59,13 +56,6 @@ export function PlayerDashboard({ profile, isOwner }: { profile: UserProfile; is
         .slice(0, 4),
     [matches, currentTeamId],
   );
-
-  const statsBySeason: Record<string, { jogos: number; gols: number; assistencias: number; defesas: number; aproveitamento: number }> = {
-    "2026": { jogos: 24, gols: 11, assistencias: 7, defesas: 3, aproveitamento: 68 },
-    "2025": { jogos: 38, gols: 19, assistencias: 12, defesas: 5, aproveitamento: 71 },
-    "2024": { jogos: 22, gols: 8, assistencias: 4, defesas: 2, aproveitamento: 55 },
-  };
-  const stats = statsBySeason[season];
 
   const score = 7.8;
   const lastMatchDays = 12;
@@ -153,29 +143,7 @@ export function PlayerDashboard({ profile, isOwner }: { profile: UserProfile; is
         </div>
       </Card>
 
-      <Card className="border-border bg-card p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl uppercase tracking-wide flex items-center gap-2">
-              <Activity className="h-5 w-5 text-primary" /> Estatísticas
-            </h2>
-            <p className="text-xs text-muted-foreground">Temporada {season}</p>
-          </div>
-          <Select value={season} onValueChange={setSeason}>
-            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {seasons.map((s) => <SelectItem key={s} value={s}>Temporada {s}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <StatBox label="Jogos" value={stats.jogos} />
-          <StatBox label="Gols" value={stats.gols} accent />
-          <StatBox label="Assistências" value={stats.assistencias} />
-          <StatBox label="Defesas" value={stats.defesas} />
-          <StatBox label="Aprov." value={`${stats.aproveitamento}%`} />
-        </div>
-      </Card>
+      <LeaguePlayerStats key={profile.id} profileId={profile.id} />
 
       <Card className="border-border bg-card p-6">
         <div className="flex items-center justify-between">
@@ -322,17 +290,6 @@ function InfoPill({ label, value }: { label: string; value: string }) {
     <div className="rounded-md border border-border bg-surface/60 p-2 backdrop-blur">
       <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className="mt-0.5 truncate text-sm font-semibold">{value}</div>
-    </div>
-  );
-}
-
-function StatBox({ label, value, accent }: { label: string; value: string | number; accent?: boolean }) {
-  return (
-    <div className={cn("rounded-xl border p-3", accent ? "border-primary/30 bg-primary/5" : "border-border bg-surface")}>
-      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={cn("stat-num mt-1 text-2xl font-bold", accent ? "text-gradient-primary" : "text-foreground")}>
-        {value}
-      </div>
     </div>
   );
 }

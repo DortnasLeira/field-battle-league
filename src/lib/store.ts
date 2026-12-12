@@ -404,7 +404,9 @@ export type StandingRow = {
   pct: number;
 };
 
-export function computeStandings(leagueId: string, matches: Match[], teamIds: string[]): StandingRow[] {
+type StandingMatch = Pick<Match, "leagueId" | "homeId" | "awayId" | "homeScore" | "awayScore"> & { status: string };
+
+export function computeStandings(leagueId: string, matches: StandingMatch[], teamIds: string[]): StandingRow[] {
   const rows = new Map<string, StandingRow>();
   teamIds.forEach((id) =>
     rows.set(id, {

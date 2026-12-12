@@ -1,5 +1,5 @@
 import { LocalReservationList } from "@/components/LocalReservationList";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -79,6 +79,7 @@ type SubField = {
 };
 
 type Booking = {
+  match_id: string | null;
   id: string;
   sub_field_id: string | null;
   field_id: string;
@@ -721,13 +722,18 @@ function BookingsList({
                 {fieldTime.format(new Date(b.scheduled_at))} · {b.duration_minutes} min
               </div>
               <div className="text-sm font-semibold">
-                {b.status === "pending" && <span className="text-yellow-600">Pendente</span>}
+                {b.status === "pending" && <span className="text-yellow-600">
+                  {b.match_id && (Date.now() >= Date.parse(b.scheduled_at) || Date.now() - Date.parse(b.created_at) >= 31 * 60_000) ? "Expirada" : "Pendente"}
+                </span>}
                 {b.status === "confirmed" && <span className="text-green-600">Confirmada</span>}
                 {b.status === "cancelled" && <span className="text-red-600">Cancelada</span>}
               </div>
             </div>
             <div className="flex gap-1">
-              {b.status === "pending" && (
+              {b.match_id && <Button asChild variant="outline" size="sm">
+                <Link to="/partida/$id" params={{ id: b.match_id }}>Abrir partida</Link>
+              </Button>}
+              {!b.match_id && b.status === "pending" && (
                 <>
                   <Button
                     size="sm"

@@ -105,6 +105,7 @@ function BuscarPage() {
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [players, setPlayers] = useState<UserProfile[]>([]);
+  const [canRecruit, setCanRecruit] = useState(false);
   const { session, activeProfile } = useAuth();
   const navigate = useNavigate();
   const requireLogin = () => {
@@ -120,11 +121,13 @@ function BuscarPage() {
       supabase.from("user_profiles").select("*").eq("type", "player"),
       supabase.from("teams").select("id,name,city,captain,founded,shield,preferred_days,preferred_times,rating,verified").order("name"),
       supabase.from("referees").select("*").eq("active", true).order("display_name"),
-    ]).then(([players, teams, refs]) => {
+      session ? supabase.from("team_members").select("team_id").eq("user_id", session.user.id).limit(1) : { data: [] },
+    ]).then(([players, teams, refs, staff]) => {
       if (!active) return;
       setPlayers((players.data ?? []) as UserProfile[]);
       setTeams(teams.data ?? []);
       setReferees(refs.data ?? []);
+      setCanRecruit(!!staff.data?.length);
       setLoadError(Boolean(players.error || teams.error || refs.error));
       setLoading(false);
     });
@@ -431,6 +434,7 @@ function BuscarPage() {
                   onTag={selectTag}
                   onView={() => (session ? navigate({ to: "/jogador/$id", params: { id: p.id } }) : requireLogin())}
                   locked={!session}
+                  canInvite={!!session && canRecruit && p.user_id !== session.user.id}
                 />
               ))}
             </div>
@@ -487,10 +491,6 @@ function BuscarPage() {
                         className="bg-gradient-primary text-primary-foreground"
                         onClick={async () => {
                           if (!session) return requireLogin();
-                          if (activeProfile?.type !== "team") {
-                            toast.error("Apenas perfis de Time podem desafiar outro time.");
-                            return;
-                          }
                           const { data, error } = await supabase.from("team_members").select("team_id").eq("user_id", session.user.id);
                           if (error) return toast.error("Falha ao carregar seus times.");
                           const ids = (data ?? []).map(m => m.team_id).filter(id => id !== t.id);
@@ -565,7 +565,7 @@ function BuscarPage() {
 }
 
 
-function PlayerCard({ p, onView, locked, onTag }: { p: UserProfile; onView: () => void; locked: boolean; onTag: (tag: string) => void }) {
+function PlayerCard({ p, onView, locked, onTag, canInvite }: { p: UserProfile; onView: () => void; locked: boolean; onTag: (tag: string) => void; canInvite: boolean }) {
   const initials = (p.name || "?").split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
   return (
     <Card className="flex items-center gap-3 border-border bg-card p-4">
@@ -592,10 +592,13 @@ function PlayerCard({ p, onView, locked, onTag }: { p: UserProfile; onView: () =
           </div>
         )}
       </div>
-      <Button size="sm" variant="outline" onClick={onView} title={locked ? "Faça login para ver o perfil" : "Ver perfil"}>
-        {locked ? <Lock className="mr-1 h-3.5 w-3.5" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
-        Perfil
-      </Button>
+      <div className="flex shrink-0 flex-col gap-2">
+        <Button size="sm" variant="outline" onClick={onView} title={locked ? "Faça login para ver o perfil" : "Ver perfil"}>
+          {locked ? <Lock className="mr-1 h-3.5 w-3.5" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
+          Perfil
+        </Button>
+        {canInvite && <Button asChild size="sm"><Link to="/vagas" search={{ convite: p.id }}>Convidar</Link></Button>}
+      </div>
     </Card>
   );
 }

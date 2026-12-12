@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { TeamBadge } from "@/components/TeamBadge";
+import { LeagueMatchReport } from "@/components/LeagueMatchReport";
 import { useStore } from "@/lib/store";
 import type { MatchCard, MatchGoal } from "@/lib/mockData";
 
@@ -19,6 +20,11 @@ export const Route = createFileRoute("/sumula/$matchId")({
 
 function SumulaPage() {
   const { matchId } = Route.useParams();
+  if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(matchId)) return <LeagueMatchReport matchId={matchId} />;
+  return <DemoReport key={matchId} matchId={matchId} />;
+}
+
+function DemoReport({ matchId }: { matchId: string }) {
   const navigate = useNavigate();
   const { matches, teams, fields, currentRefereeId, referees, refereeSignMatch } = useStore();
   const match = matches.find((m) => m.id === matchId);
