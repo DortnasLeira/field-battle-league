@@ -1,5 +1,20 @@
 import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+
+const footballPixels = [
+  "-----ooo-----",
+  "---oo...oo---",
+  "--o.......o--",
+  "-o##.###.##o-",
+  "-o#..###..#o-",
+  "o.....#.....o",
+  "o.#.......#.o",
+  "o.##.....##.o",
+  "o.##.....##.o",
+  "-o#..###..#o-",
+  "--o..###..o--",
+  "---oo...oo---",
+  "-----ooo-----",
+];
 
 export const themeKey = "peladapro:tema";
 export const initialThemeScript = `try {
@@ -37,7 +52,18 @@ export function ThemeSwitch() {
   }
   return <button type="button" role="switch" disabled={!ready} aria-label="Tema escuro" aria-checked={dark}
     title={dark ? "Ativar tema claro" : "Ativar tema escuro"} onClick={toggle}
-    className="stadium-switch ml-auto shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:ml-0">
-    <span className="stadium-sky" aria-hidden="true"><Sun size={12}/><Moon size={11}/><span className="stadium-ball">⚽</span></span>
+    className="theme-toggle ml-auto shrink-0 xl:ml-0">
+    <span className="theme-toggle-track" aria-hidden="true">
+      <span className="theme-toggle-thumb">
+        <svg className="theme-toggle-ball" viewBox="0 0 13 13" shapeRendering="crispEdges" focusable="false">
+          {footballPixels.flatMap((row, y) =>
+            Array.from(row, (pixel, x) => pixel === "-"
+              ? null
+              : <rect key={y * 13 + x} x={x} y={y} width="1" height="1"
+                  className={pixel === "#" ? "theme-ball-panel" : pixel === "o" ? "theme-ball-edge" : "theme-ball-base"} />),
+          )}
+        </svg>
+      </span>
+    </span>
   </button>;
 }
