@@ -1,9 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Users, User, MapPin, Star, Eye, Lock, Flag as Whistle, Calendar, Clock, DollarSign, Award, Lock as LockIcon, Swords } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +12,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 type Referee = Tables<"referees">;
-type Team = Pick<Tables<"teams">, "id" | "name" | "city" | "captain" | "founded" | "shield" | "preferred_days" | "preferred_times" | "rating">;
+type Team = Pick<Tables<"teams">, "id" | "name" | "city" | "captain" | "founded" | "shield" | "preferred_days" | "preferred_times" | "rating" | "verified">;
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, frameClass, type UserProfile } from "@/lib/auth";
 import { toast } from "sonner";
@@ -31,6 +30,26 @@ export const Route = createFileRoute("/buscar")({
 });
 
 type Kind = "all" | "players" | "teams" | "referees";
+
+function searchText(value: string) {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+}
+
+function matchesKeywords(query: string, ...values: (string | null | undefined)[]) {
+  const searchable = searchText(values.filter(Boolean).join(" "));
+  return query.split(/\s+/).every(word => searchable.includes(word));
+}
+
+function teamTags(team: Team) {
+  return [...new Set([...(team.verified ? ["Time verificado"] : []), ...(team.preferred_days ?? []), ...(team.preferred_times ?? [])])];
+}
+
+function SearchTag({ value, onSelect }: { value: string; onSelect: (tag: string) => void }) {
+  return <button type="button" aria-label={"Buscar tag " + value} onClick={() => onSelect(value)}
+    className="rounded-full border border-border bg-surface px-2 py-1 text-xs font-semibold text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring">
+    {value}
+  </button>;
+}
 
 const ALL_POSITIONS = ["Goleiro", "Zagueiro", "Lateral", "Volante", "Meia", "Atacante"];
 const ALL_LEVELS = ["Iniciante", "Intermediário", "Avançado"];
@@ -86,6 +105,7 @@ function BuscarPage() {
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [players, setPlayers] = useState<UserProfile[]>([]);
+  const [canRecruit, setCanRecruit] = useState(false);
   const { session, activeProfile } = useAuth();
   const navigate = useNavigate();
   const requireLogin = () => {
@@ -99,13 +119,15 @@ function BuscarPage() {
     setLoadError(false);
     Promise.all([
       supabase.from("user_profiles").select("*").eq("type", "player"),
-      supabase.from("teams").select("id,name,city,captain,founded,shield,preferred_days,preferred_times,rating").order("name"),
+      supabase.from("teams").select("id,name,city,captain,founded,shield,preferred_days,preferred_times,rating,verified").order("name"),
       supabase.from("referees").select("*").eq("active", true).order("display_name"),
-    ]).then(([players, teams, refs]) => {
+      session ? supabase.from("team_members").select("team_id").eq("user_id", session.user.id).limit(1) : { data: [] },
+    ]).then(([players, teams, refs, staff]) => {
       if (!active) return;
       setPlayers((players.data ?? []) as UserProfile[]);
       setTeams(teams.data ?? []);
       setReferees(refs.data ?? []);
+      setCanRecruit(!!staff.data?.length);
       setLoadError(Boolean(players.error || teams.error || refs.error));
       setLoading(false);
     });
@@ -117,7 +139,8 @@ function BuscarPage() {
     if (!city && activeProfile?.city) setCity(activeProfile.city);
   }, [activeProfile]);
 
-  const q = query.trim().toLowerCase();
+  const q = searchText(query);
+  const selectTag = (tag: string) => setQuery(tag);
   const cityKey = normalizeCity(city);
 
   const periodSlots = useMemo(
@@ -143,7 +166,7 @@ function BuscarPage() {
 
   const filteredTeams = useMemo(() => {
     const list = teams.filter((t) => {
-      if (q && !t.name.toLowerCase().includes(q) && !(t.captain ?? "").toLowerCase().includes(q)) return false;
+      if (!matchesKeywords(q, t.name, t.captain, t.city, ...teamTags(t))) return false;
       if (cityKey && !normalizeCity(t.city ?? "").includes(cityKey)) return false;
       if (dayOfWeek && !t.preferred_days?.some(d => d === dayOfWeek || d === DAY_LABEL_PT[dayOfWeek])) return false;
       if (!matchesTime(t.preferred_times)) return false;
@@ -157,9 +180,7 @@ function BuscarPage() {
     // Players don't expose availability — hide them when availability filters are on.
     if (availabilityActive) return [];
     return players.filter((p) => {
-      const name = (p.name || "").toLowerCase();
-      const nick = (p.nickname || "").toLowerCase();
-      if (q && !name.includes(q) && !nick.includes(q)) return false;
+      if (!matchesKeywords(q, p.name, p.nickname, p.city, p.position, p.level)) return false;
       if (cityKey && !normalizeCity(p.city).includes(cityKey)) return false;
       if (position && p.position !== position) return false;
       if (level && p.level !== level) return false;
@@ -169,7 +190,7 @@ function BuscarPage() {
 
   const filteredReferees = useMemo(() => {
     const list = referees.filter((r) => {
-      if (q && !r.display_name.toLowerCase().includes(q)) return false;
+      if (!matchesKeywords(q, r.display_name, r.city, ...(r.certifications ?? []))) return false;
       if (cityKey && !normalizeCity(r.city ?? "").includes(cityKey)) return false;
       if (refMaxPrice && r.price_per_game > Number(refMaxPrice)) return false;
       if (refMinScore && r.score < Number(refMinScore)) return false;
@@ -224,10 +245,10 @@ function BuscarPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl uppercase tracking-wide sm:text-4xl">Buscar</h1>
-        <p className="text-sm text-muted-foreground">Encontre times, jogadores e árbitros pelo nome.</p>
-      </div>
+      <header className="brand-page-heading">
+        <Search aria-hidden="true" /><div className="flex-1"><h1 className="font-display text-3xl uppercase">Buscar na comunidade</h1><p className="text-sm text-muted-foreground">Encontre times, jogadores e árbitros.</p></div>
+        {activeProfile?.type === "team" && <Button asChild><Link to="/vagas">Publicar vaga</Link></Button>}
+      </header>
 
       <Card className="border-border bg-card p-4">
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -236,16 +257,16 @@ function BuscarPage() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Digite o nome do jogador, time ou árbitro..."
+              placeholder="Busque por nome, cidade ou tag..."
               className="pl-9"
             />
           </div>
           <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
             <TabsList className="grid grid-cols-2 sm:flex">
-              <TabsTrigger value="all">Tudo</TabsTrigger>
-              <TabsTrigger value="players"><User className="mr-1 h-3.5 w-3.5" /> Jogadores</TabsTrigger>
-              <TabsTrigger value="teams"><Users className="mr-1 h-3.5 w-3.5" /> Times</TabsTrigger>
-              <TabsTrigger value="referees"><Whistle className="mr-1 h-3.5 w-3.5" /> Árbitros</TabsTrigger>
+              <TabsTrigger value="all">Tudo ({filteredPlayers.length + filteredTeams.length + filteredReferees.length})</TabsTrigger>
+              <TabsTrigger value="players"><User className="mr-1 h-3.5 w-3.5" /> Jogadores ({filteredPlayers.length})</TabsTrigger>
+              <TabsTrigger value="teams"><Users className="mr-1 h-3.5 w-3.5" /> Times ({filteredTeams.length})</TabsTrigger>
+              <TabsTrigger value="referees"><Whistle className="mr-1 h-3.5 w-3.5" /> Árbitros ({filteredReferees.length})</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -410,8 +431,10 @@ function BuscarPage() {
                 <PlayerCard
                   key={p.id}
                   p={p}
+                  onTag={selectTag}
                   onView={() => (session ? navigate({ to: "/jogador/$id", params: { id: p.id } }) : requireLogin())}
                   locked={!session}
+                  canInvite={!!session && canRecruit && p.user_id !== session.user.id}
                 />
               ))}
             </div>
@@ -452,6 +475,7 @@ function BuscarPage() {
                         </div>
                       </div>
                     </div>
+                    <div className="flex flex-wrap gap-1">{teamTags(t).map(tag => <SearchTag key={tag} value={tag} onSelect={selectTag} />)}</div>
                     <div className="mt-auto grid grid-cols-2 gap-2">
                       <Button
                         size="sm"
@@ -467,10 +491,6 @@ function BuscarPage() {
                         className="bg-gradient-primary text-primary-foreground"
                         onClick={async () => {
                           if (!session) return requireLogin();
-                          if (activeProfile?.type !== "team") {
-                            toast.error("Apenas perfis de Time podem desafiar outro time.");
-                            return;
-                          }
                           const { data, error } = await supabase.from("team_members").select("team_id").eq("user_id", session.user.id);
                           if (error) return toast.error("Falha ao carregar seus times.");
                           const ids = (data ?? []).map(m => m.team_id).filter(id => id !== t.id);
@@ -503,6 +523,7 @@ function BuscarPage() {
                 <RefereeCard
                   key={r.referee_id}
                   r={r}
+                  onTag={selectTag}
                   canHire={!!canHire}
                   authed={!!session}
                   onHire={() => onHireClick(r)}
@@ -544,7 +565,7 @@ function BuscarPage() {
 }
 
 
-function PlayerCard({ p, onView, locked }: { p: UserProfile; onView: () => void; locked: boolean }) {
+function PlayerCard({ p, onView, locked, onTag, canInvite }: { p: UserProfile; onView: () => void; locked: boolean; onTag: (tag: string) => void; canInvite: boolean }) {
   const initials = (p.name || "?").split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
   return (
     <Card className="flex items-center gap-3 border-border bg-card p-4">
@@ -562,8 +583,8 @@ function PlayerCard({ p, onView, locked }: { p: UserProfile; onView: () => void;
         <div className="font-display text-base uppercase tracking-wide break-words">{p.name}</div>
         {p.nickname && <div className="text-xs text-muted-foreground break-words">"{p.nickname}"</div>}
         <div className="mt-1 flex flex-wrap gap-1">
-          {p.position && <Badge variant="outline" className="border-primary/40 text-primary">{p.position}</Badge>}
-          {p.level && <Badge variant="outline" className="border-border">{p.level}</Badge>}
+          {p.position && <SearchTag value={p.position} onSelect={onTag} />}
+          {p.level && <SearchTag value={p.level} onSelect={onTag} />}
         </div>
         {p.city && (
           <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -571,15 +592,18 @@ function PlayerCard({ p, onView, locked }: { p: UserProfile; onView: () => void;
           </div>
         )}
       </div>
-      <Button size="sm" variant="outline" onClick={onView} title={locked ? "Faça login para ver o perfil" : "Ver perfil"}>
-        {locked ? <Lock className="mr-1 h-3.5 w-3.5" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
-        Perfil
-      </Button>
+      <div className="flex shrink-0 flex-col gap-2">
+        <Button size="sm" variant="outline" onClick={onView} title={locked ? "Faça login para ver o perfil" : "Ver perfil"}>
+          {locked ? <Lock className="mr-1 h-3.5 w-3.5" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
+          Perfil
+        </Button>
+        {canInvite && <Button asChild size="sm"><Link to="/vagas" search={{ convite: p.id }}>Convidar</Link></Button>}
+      </div>
     </Card>
   );
 }
 
-function RefereeCard({ r, canHire, authed, onHire, onView }: { r: Referee; canHire: boolean; authed: boolean; onHire: () => void; onView: () => void }) {
+function RefereeCard({ r, canHire, authed, onHire, onView, onTag }: { r: Referee; onTag: (tag: string) => void; canHire: boolean; authed: boolean; onHire: () => void; onView: () => void }) {
   return (
     <Card className="flex flex-col gap-3 border-border bg-card p-4">
       <div className="flex items-start gap-3">
@@ -592,9 +616,7 @@ function RefereeCard({ r, canHire, authed, onHire, onView }: { r: Referee; canHi
             {r.certifications.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {r.certifications.map((c) => (
-                  <Badge key={c} variant="outline" className="border-primary/40 text-primary text-[10px]">
-                    <Award className="mr-0.5 h-2.5 w-2.5" />{c}
-                  </Badge>
+                  <SearchTag key={c} value={c} onSelect={onTag} />
                 ))}
               </div>
             )}

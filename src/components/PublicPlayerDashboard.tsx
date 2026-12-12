@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { frameClass, PROFILE_TYPE_EMOJI, type UserProfile } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { LeaguePlayerStats } from "@/components/LeaguePlayerStats";
 
 type TeamRow = {
   id: string;
@@ -47,12 +48,11 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
   useEffect(() => {
     let active = true;
     (async () => {
-      // Times do jogador via team_members
-      const { data: memberships } = await supabase
-        .from("team_members")
-        .select("team_id, role")
-        .eq("user_id", profile.user_id);
-      const teamIds = (memberships ?? []).map((m) => m.team_id as string);
+      const [staff, roster] = await Promise.all([
+        supabase.from("team_members").select("team_id").eq("user_id", profile.user_id),
+        supabase.from("team_roster").select("team_id").eq("player_user_id", profile.user_id),
+      ]);
+      const teamIds = Array.from(new Set([...(staff.data ?? []), ...(roster.data ?? [])].map((entry) => entry.team_id)));
 
       let myTeams: TeamRow[] = [];
       let allTeamsMap: Record<string, TeamRow> = {};
@@ -186,7 +186,7 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
         <h2 className="font-display text-xl uppercase tracking-wide flex items-center gap-2">
           <Activity className="h-5 w-5 text-primary" /> Estatísticas
         </h2>
-        <p className="text-xs text-muted-foreground">Histórico geral</p>
+        <p className="text-xs text-muted-foreground">Resultados dos times do jogador</p>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatBox label="Jogos" value={stats.jogos} />
           <StatBox label="Vitórias" value={stats.w} accent />
@@ -195,6 +195,7 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
           <StatBox label="Aprov." value={`${stats.pct}%`} />
         </div>
       </Card>
+      {!isVisitor && <LeaguePlayerStats key={profile.id} profileId={profile.id} />}
 
       <Card className="border-border bg-card p-6">
         <h2 className="font-display text-xl uppercase tracking-wide flex items-center gap-2">

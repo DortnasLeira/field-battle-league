@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { safeAuthRedirect } from "@/lib/authRedirect";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/auth")({
@@ -19,32 +20,31 @@ export const Route = createFileRoute("/auth")({
     ],
   }),
   validateSearch: (s: Record<string, unknown>): { redirect?: string | undefined } => ({
-    redirect: typeof s.redirect === "string" ? s.redirect : undefined,
+    redirect: safeAuthRedirect(s.redirect),
   }),
   component: AuthPage,
 });
 
 function AuthPage() {
-  const { session, profiles, profilesLoaded, loading } = useAuth();
+  const { session, profiles, profilesLoaded, loading, profileError, refreshProfiles } = useAuth();
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
 
   useEffect(() => {
-    if (loading || (session && !profilesLoaded)) return;
+    if (profileError || loading || (session && !profilesLoaded)) return;
     if (session) {
       if (profiles.length === 0) navigate({ to: "/onboarding", search: { redirect } });
       else if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) window.location.replace(redirect);
       else navigate({ to: "/" });
     }
-  }, [session, profiles, profilesLoaded, loading, navigate, redirect]);
+  }, [session, profiles, profilesLoaded, loading, profileError, navigate, redirect]);
 
+  if (session && profileError) return <Card role="alert" className="mx-auto max-w-md space-y-3 p-6"><p>{profileError}</p><Button onClick={() => void refreshProfiles()}>Tentar novamente</Button></Card>;
   return (
     <div className="mx-auto max-w-md py-10">
       <Card className="border-border bg-card p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-primary shadow-glow">
-            <span className="text-3xl">⚽</span>
-          </div>
+          <img src="/peladapro-shield.svg" alt="" className="mx-auto mb-4 h-20 w-20" />
           <h1 className="font-display text-2xl uppercase tracking-wider">
             Pelada<span className="text-primary">Pro</span>
           </h1>
@@ -72,14 +72,14 @@ function AuthPage() {
 
         <Tabs defaultValue="signin">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="signin">Entrar</TabsTrigger>
-            <TabsTrigger value="signup">Criar conta</TabsTrigger>
+            <TabsTrigger value="signin" disabled={loading}>Entrar</TabsTrigger>
+            <TabsTrigger value="signup" disabled={loading}>Criar conta</TabsTrigger>
           </TabsList>
           <TabsContent value="signin" className="mt-4">
-            <EmailForm mode="signin" />
+            <EmailForm mode="signin" loading={loading} />
           </TabsContent>
           <TabsContent value="signup" className="mt-4">
-            <EmailForm mode="signup" />
+            <EmailForm mode="signup" loading={loading} />
           </TabsContent>
         </Tabs>
 
@@ -96,25 +96,26 @@ function AuthPage() {
   );
 }
 
-function EmailForm({ mode }: { mode: "signin" | "signup" }) {
+function EmailForm({ mode, loading }: { mode: "signin" | "signup"; loading: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || loading) return;
     setBusy(true);
     try {
       if (mode === "signup") {
         const { error } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
-          options: { emailRedirectTo: `${window.location.origin}/auth` },
+          options: { emailRedirectTo: window.location.origin + "/auth" + window.location.search },
         });
         if (error) throw error;
         toast.success("Conta criada! Verifique seu e-mail para confirmar.");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
         toast.success("Bem-vindo de volta!");
       }
@@ -132,17 +133,17 @@ function EmailForm({ mode }: { mode: "signin" | "signup" }) {
         <Label htmlFor="email">E-mail</Label>
         <div className="relative">
           <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id="email" type="email" required className="pl-10" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@gmail.com" />
+          <Input id="email" autoComplete="email" disabled={loading || busy} type="email" required className="pl-10" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@gmail.com" />
         </div>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="password">Senha</Label>
         <div className="relative">
           <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id="password" type="password" required minLength={6} className="pl-10" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" />
+          <Input id="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" disabled={loading || busy} required minLength={6} className="pl-10" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" />
         </div>
       </div>
-      <Button type="submit" disabled={busy} className="w-full bg-gradient-primary text-primary-foreground">
+      <Button type="submit" disabled={busy || loading} className="w-full bg-gradient-primary text-primary-foreground">
         <LogIn className="mr-2 h-4 w-4" /> {mode === "signup" ? "Criar conta" : "Entrar"}
       </Button>
     </form>

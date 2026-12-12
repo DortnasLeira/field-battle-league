@@ -66,7 +66,7 @@ function TeamPublicPage() {
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link to="/buscar"><ArrowLeft className="mr-1 h-4 w-4" /> Voltar para a busca</Link>
         </Button>
-        <PublicTeamDashboard team={team} isVisitor={isVisitor} />
+        <PublicTeamDashboard key={team.id + (session?.user.id ?? "")} team={team} isVisitor={isVisitor} />
       </div>
     );
   }

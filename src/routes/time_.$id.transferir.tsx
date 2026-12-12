@@ -54,12 +54,9 @@ function TransferPage() {
       setCurrentOwner(null);
       return null;
     }
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("id, display_name")
-      .eq("id", ownerRow.user_id)
-      .maybeSingle();
-    setCurrentOwner(prof ?? null);
+    const { data: staff } = await supabase.rpc("team_staff", { _team: teamId });
+    const owner = staff?.find((entry) => entry.role === "owner");
+    setCurrentOwner(owner ? { id: owner.user_id, display_name: owner.name } : null);
     return ownerRow.user_id;
   };
 
@@ -82,26 +79,24 @@ function TransferPage() {
     const q = query.trim();
     if (q.length < 2) {
       setResults([]);
+      setSearching(false);
       return;
     }
     let cancelled = false;
     setSearching(true);
     const timer = setTimeout(async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("id, display_name")
-        .ilike("display_name", `%${q}%`)
-        .limit(10);
+      const { data } = await supabase.rpc("team_staff", { _team: teamId });
       if (cancelled) return;
-      const me = session?.user.id;
-      setResults((data ?? []).filter((r) => r.id !== me));
+      setResults((data ?? [])
+        .filter((entry) => entry.role !== "owner" && entry.name.toLocaleLowerCase("pt-BR").includes(q.toLocaleLowerCase("pt-BR")))
+        .map((entry) => ({ id: entry.user_id, display_name: entry.name })));
       setSearching(false);
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, session]);
+  }, [query, session, teamId]);
 
   const sameAsCurrent = !!selected && !!currentOwner && selected.id === currentOwner.id;
   const isSelf = !!selected && selected.id === session?.user.id;

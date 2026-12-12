@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Trophy, Calendar, MapPin, Star, History, Shield, Users, BadgeCheck, Settings, Pencil, Lock, TrendingUp, HeartHandshake } from "lucide-react";
+import { Trophy, Calendar, MapPin, Star, History, Shield, Users, BadgeCheck, TrendingUp, HeartHandshake } from "lucide-react";
+import { TeamStaff } from "@/components/TeamStaff";
+import { TeamRoster } from "@/components/TeamRoster";
 import { TeamHub } from "@/components/TeamHub";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +51,8 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [teamsById, setTeamsById] = useState<Record<string, TeamRow>>({});
   const [trophies, setTrophies] = useState<TrophyRow[]>([]);
-  const [isOwner, setIsOwner] = useState(false);
+  const [role, setRole] = useState<"owner" | "vice" | "admin" | null>(null);
+  const [identity, setIdentity] = useState({ name: team.name, city: team.city });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -70,10 +73,9 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
       const ownerPromise = session
         ? supabase
             .from("team_members")
-            .select("role")
+            .select("role,is_vice")
             .eq("team_id", team.id)
             .eq("user_id", session.user.id)
-            .eq("role", "owner")
             .maybeSingle()
         : Promise.resolve({ data: null });
 
@@ -102,7 +104,7 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
       setMatches(list);
       setTeamsById(map);
       setTrophies((tr ?? []) as TrophyRow[]);
-      setIsOwner(!!own);
+      setRole(own ? own.is_vice ? "vice" : own.role : null);
       setLoading(false);
     })();
     return () => { active = false; };
@@ -154,9 +156,9 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
                 </Badge>
               )}
             </div>
-            <h1 className="font-display text-2xl uppercase tracking-wide sm:text-3xl">{team.name}</h1>
+            <h1 className="font-display text-2xl uppercase tracking-wide sm:text-3xl">{identity.name}</h1>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <InfoPill label="Cidade" value={team.city || "—"} />
+              <InfoPill label="Cidade" value={identity.city || "—"} />
               {!isVisitor && (
                 <div data-testid="team-captain-pill">
                   <InfoPill label="Capitão" value={team.captain || "—"} />
@@ -169,31 +171,11 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
         </div>
       </Card>
 
-      {isOwner && <TeamHub teamId={team.id} teamName={team.name} />}
-
-      {isOwner && (
-        <Card className="border-primary/30 bg-primary/5 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/20 text-primary">
-                <Settings className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="font-display text-sm uppercase tracking-wide">Dashboard de gestão</div>
-                <p className="text-xs text-muted-foreground">Visível somente para o dono. Edite informações e privacidade.</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline" className="border-primary/40">
-                <Link to="/perfil/editar"><Pencil className="mr-1 h-4 w-4" /> Editar informações</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline" className="border-border">
-                <Link to="/perfil"><Lock className="mr-1 h-4 w-4" /> Privacidade</Link>
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
+      {role && !isVisitor && <>
+        <TeamStaff team={{ id: team.id, ...identity }} role={role} onIdentityChanged={(name, city) => setIdentity({ name, city })} />
+        <TeamHub teamId={team.id} teamName={identity.name} />
+      </>}
+      {!isVisitor && <TeamRoster teamId={team.id} />}
 
       {!isVisitor && (
         <Card data-testid="team-status-panel" className="border-border bg-card p-6">

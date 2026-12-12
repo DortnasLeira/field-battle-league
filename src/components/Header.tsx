@@ -84,20 +84,14 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-border bg-nav text-white">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 sm:gap-4 px-3 sm:px-6">
         <Link to="/campos" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-gradient-primary shadow-glow">
-            <span className="text-lg">⚽</span>
-          </div>
-          <div className="flex flex-col leading-none">
-            <span className="font-display text-lg uppercase tracking-wider text-foreground">
-              Pelada<span className="text-primary">Pro</span>
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Liga · Campo · Batalha
-            </span>
-          </div>
+          <img className="h-12 w-12 shrink-0" src="/peladapro-shield.svg" alt="" />
+          <span className="flex flex-col text-white">
+            <span className="text-base font-extrabold leading-none tracking-tight">PELADA<br />PRO</span>
+            <span className="mt-1 text-[9px] font-semibold tracking-[.12em] text-nav-caption">FIELD BATTLE LEAGUE</span>
+          </span>
         </Link>
 
         <nav className="ml-auto hidden items-center gap-1 xl:flex">
@@ -109,11 +103,11 @@ export function Header() {
               className={cn(
                 "group inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                 isActive(to)
-                  ? "bg-secondary text-foreground"
-                  : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+                  ? "bg-white/15 text-white"
+                  : "text-nav-caption hover:bg-white/10 hover:text-white",
               )}
             >
-              <Icon className={cn("h-4 w-4", isActive(to) && "text-primary")} />
+              <Icon className={cn("h-4 w-4", isActive(to) && "text-nav-caption")} />
               <span className="font-display uppercase tracking-wide">{label}</span>
             </Link>
           ))}
@@ -124,8 +118,8 @@ export function Header() {
       </div>
 
       <nav
-        className="grid border-t border-border bg-surface xl:hidden"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        className="grid overflow-x-auto border-t border-white/20 bg-nav xl:hidden"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(68px, 1fr))` }}
       >
         {links.map(({ to, label, icon: Icon }) => (
           <Link
@@ -134,7 +128,7 @@ export function Header() {
             onClick={handleNav(to)}
             className={cn(
               "flex flex-col items-center gap-1 py-2 text-[10px] uppercase tracking-wide",
-              isActive(to) ? "text-primary" : "text-muted-foreground",
+              isActive(to) ? "bg-white/15 text-white" : "text-nav-caption",
             )}
           >
             <Icon className="h-4 w-4" />
@@ -172,7 +166,7 @@ function ProfileSwitcher() {
 
   const profileButton = (
     <button
-      className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 transition hover:border-primary/40"
+      className="flex items-center gap-2 rounded-md border border-border bg-surface text-foreground px-2.5 py-1.5 transition hover:border-primary/40"
       title={isBusiness ? "Abrir menu" : "Trocar perfil"}
     >
       <div
@@ -250,9 +244,11 @@ function ProfileSwitcher() {
               {profiles.map((p) => (
                 <DropdownMenuItem
                   key={p.id}
-                  onClick={() => {
-                    setActive(p.id);
+                  onClick={async () => {
+                    try {
+                    await setActive(p.id);
                     toast.success(`Perfil ${PROFILE_TYPE_LABEL[p.type]} ativado.`);
+                    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível trocar de perfil."); }
                   }}
                   className="gap-3"
                 >

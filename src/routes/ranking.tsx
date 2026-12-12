@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { useAuth, isBusinessAccount } from "@/lib/auth";
 import { toast } from "sonner";
+import { LeaguePlayerStats } from "@/components/LeaguePlayerStats";
 
 export const Route = createFileRoute("/ranking")({
   head: () => ({
@@ -220,6 +221,7 @@ function RankingPage() {
       <p className="text-center text-xs text-muted-foreground">
         Elo recalculado automaticamente após cada partida concluída · K=24 · ajuste por saldo de gols.
       </p>
+      <LeaguePlayerStats />
     </div>
   );
 }

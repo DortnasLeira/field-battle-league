@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import {
   UserPlus,
   Users,
@@ -38,9 +38,11 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { useStore } from "@/lib/store";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth, isBusinessAccount } from "@/lib/auth";
 import { FiltersPanel } from "@/components/FiltersPanel";
+import { TeamInvitations } from "@/components/TeamInvitations";
 import {
   ALL_POSITIONS,
   type Position,
@@ -48,6 +50,10 @@ import {
 } from "@/lib/mockData";
 
 export const Route = createFileRoute("/vagas")({
+  validateSearch: (search: Record<string, unknown>): { convite?: string } => ({
+    convite: typeof search.convite === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(search.convite)
+      ? search.convite : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Vagas — PeladaPro" },
@@ -64,38 +70,87 @@ export const Route = createFileRoute("/vagas")({
 const LEVELS = ["Iniciante", "Intermediário", "Avançado"] as const;
 
 function VagasPage() {
-  const {
-    openings,
-    applications,
-    teams,
-    currentTeamId,
-    createOpening,
-    deleteOpening,
-    setOpeningStatus,
-    applyToOpening,
-    acceptApplication,
-    rejectApplication,
-  } = useStore();
   const { session, activeProfile, accountType } = useAuth();
   const navigate = useNavigate();
-
-  // Perfis Business (Campo) não têm acesso a Vagas
-  if (isBusinessAccount(accountType)) {
-    if (typeof window !== "undefined") {
-      setTimeout(() => {
-        toast.error("Vagas são exclusivas de perfis Esportista.");
-        navigate({ to: "/perfil" });
-      }, 0);
+  const userId = session?.user.id;
+  const { convite } = Route.useSearch();
+  const [tab, setTab] = useState(convite ? "invitations" : "market");
+  const [vacancies, setVacancies] = useState<Tables<"position_openings">[]>([]);
+  const [candidates, setCandidates] = useState<Tables<"opening_applications">[]>([]);
+  const [teams, setTeams] = useState<Pick<Tables<"teams">,"id"|"name"|"shield"|"city">[]>([]);
+  const [managedIds, setManagedIds] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    if (!userId || isBusinessAccount(accountType)) return;
+    const controller = new AbortController();
+    async function refresh() {
+      const [open, apps, directory, members] = await Promise.all([
+        supabase.from("position_openings").select("*").order("created_at",{ascending:false}).abortSignal(controller.signal),
+        supabase.from("opening_applications").select("*").order("created_at",{ascending:false}).abortSignal(controller.signal),
+        supabase.from("teams").select("id,name,shield,city").order("name").abortSignal(controller.signal),
+        supabase.from("team_members").select("team_id").eq("user_id",userId!).in("role",["owner","admin"]).abortSignal(controller.signal),
+      ]);
+      if(controller.signal.aborted) return;
+      setLoading(false);
+      if(open.error || apps.error || directory.error || members.error) {setLoadError("Falha ao carregar vagas e candidaturas."); return;}
+      setVacancies(open.data);setCandidates(apps.data);setTeams(directory.data);setManagedIds(members.data.map(row=>row.team_id));setLoadError("");
     }
-    return null;
+    void refresh();
+    const timer=window.setInterval(refresh,3500);
+    return ()=>{controller.abort();window.clearInterval(timer);};
+  },[userId,accountType,refreshKey]);
+  const openings: PositionOpening[] = vacancies.map(row=>({
+    id:row.id,teamId:row.team_id,position:row.position as Position,slots:row.slots,
+    level:row.level as PositionOpening["level"],description:row.description,
+    createdAt:row.created_at.slice(0,10),status:row.status as PositionOpening["status"],
+  }));
+  const applications = candidates.map(row=>({
+    id:row.id,openingId:row.opening_id,playerName:row.player_name,playerAge:row.player_age ?? 0,
+    playerPhone:row.player_phone,experience:row.experience ?? "",message:row.message ?? "",
+    createdAt:row.created_at.slice(0,10),status:row.status,
+    decidedAt:row.decided_at ?? undefined,decidedBy:row.decided_by ?? undefined,
+  }));
+  function changed(error:{message:string;code?:string}|null, success:string) {
+    if(error) {toast.error(error.code==="23505"?"Já existe uma candidatura sua para esta vaga.":error.message);return false;}
+    toast.success(success);setRefreshKey(n=>n+1);return true;
+  }
+  async function createOpening(opening: Omit<PositionOpening,"id"|"status"|"createdAt">) {
+    const {error}=await supabase.from("position_openings").insert({
+      team_id:opening.teamId,position:opening.position,slots:opening.slots,level:opening.level,description:opening.description.trim(),
+    });
+    return changed(error,"Vaga anunciada.");
+  }
+  async function deleteOpening(id:string) {
+    const {error}=await supabase.from("position_openings").delete().eq("id",id).select("id").single();
+    return changed(error,"Vaga removida.");
+  }
+  async function setOpeningStatus(id:string,status:"open"|"closed") {
+    const {error}=await supabase.from("position_openings").update({status}).eq("id",id).select("id").single();
+    return changed(error,status==="open"?"Vaga reaberta.":"Vaga encerrada.");
+  }
+  async function applyToOpening(opening: PositionOpening, payload: {playerName:string;playerAge:number | null;playerPhone:string;experience:string;message:string}) {
+    if (!userId) return false;
+    const {error}=await supabase.from("opening_applications").insert({
+      opening_id:opening.id,team_id:opening.teamId,player_user_id:userId,player_name:payload.playerName,
+      player_age:payload.playerAge,player_phone:payload.playerPhone.trim(),experience:payload.experience,message:payload.message,
+    });
+    return changed(error,"Candidatura enviada para a gestão do time.");
+  }
+  async function decide(id:string,status:"accepted"|"rejected") {
+    const {error}=await supabase.rpc("decide_opening_application",{_id:id,_decision:status});
+    return changed(error,status==="accepted"?"Candidatura aceita.":"Candidatura recusada.");
   }
 
   const requireLogin = () => { toast.error("Faça login para continuar."); navigate({ to: "/auth", search: { redirect: "/vagas" } }); };
-  const isTeamProfile = activeProfile?.type === "team";
   const isPlayerProfile = activeProfile?.type === "player";
-  // Times que o usuário gerencia (mock: apenas o time atual quando perfil é TIME)
-  const managedTeams = isTeamProfile ? teams.filter((t) => t.id === currentTeamId) : [];
-  const canCreateOpening = isTeamProfile && managedTeams.length > 0;
+  const managedTeams = teams.filter((t) => managedIds.includes(t.id));
+  const canCreateOpening = managedTeams.length > 0;
+
+  useEffect(() => {
+    if (convite) setTab("invitations");
+  }, [convite]);
 
   const [fPosition, setFPosition] = useState<string>("all");
   const [fLevel, setFLevel] = useState<string>("all");
@@ -119,8 +174,25 @@ function VagasPage() {
       return true;
     });
 
+  if (isBusinessAccount(accountType)) return <p>Vagas são exclusivas de perfis esportistas.</p>;
   return (
     <div className="space-y-6">
+      {loading && userId && <p role="status">Carregando vagas e candidaturas…</p>}
+      {loadError && <p role="alert">{loadError}</p>}
+      {isPlayerProfile && candidates.some(row=>row.player_user_id===userId) && (
+        <section aria-label="Minhas candidaturas" className="space-y-2">
+          <h2 className="font-display text-lg">Minhas candidaturas</h2>
+          {candidates.filter(row=>row.player_user_id===userId).map(row=>{
+            const opening=openings.find(item=>item.id===row.opening_id);
+            return <Card key={row.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <Link to="/time/$id" params={{ id: row.team_id }} className="hover:underline">
+                {opening?.position ?? "Vaga"} · {teams.find(team=>team.id===row.team_id)?.name ?? "Time"}
+              </Link>
+              <ApplicationStatusBadge status={row.status} />
+            </Card>;
+          })}
+        </section>
+      )}
       {/* Hero */}
       <Card className="relative overflow-hidden border-border bg-gradient-hero p-6 sm:p-8">
         <div className="field-pattern absolute inset-0 opacity-30" />
@@ -144,35 +216,38 @@ function VagasPage() {
             <NewOpeningDialog onCreate={createOpening} managedTeams={managedTeams} />
           ) : (
             <Badge variant="outline" className="border-border text-muted-foreground">
-              Apenas perfis de Time podem anunciar vagas
+              A gestão do time pode anunciar vagas
             </Badge>
           )}
         </div>
       </Card>
 
-      <Tabs defaultValue="market" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 sm:w-auto">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:w-auto sm:grid-cols-4">
           <TabsTrigger value="market" className="font-display uppercase tracking-wide">
             <Users className="mr-2 h-4 w-4" /> Mercado ({otherOpenings.length})
           </TabsTrigger>
           <TabsTrigger
             value="manage"
             className="font-display uppercase tracking-wide"
-            disabled={!canCreateOpening}
-            title={!canCreateOpening ? "Apenas perfis de Time gerenciam vagas" : undefined}
+            disabled={loading || !canCreateOpening}
+            title={!canCreateOpening ? "Disponível para a gestão do time" : undefined}
           >
             <Shield className="mr-2 h-4 w-4" /> Minhas Vagas {canCreateOpening ? `(${myOpenings.length})` : "🔒"}
           </TabsTrigger>
           <TabsTrigger
             value="applications"
             className="font-display uppercase tracking-wide"
-            disabled={!canCreateOpening}
-            title={!canCreateOpening ? "Apenas perfis de Time recebem candidaturas" : undefined}
+            disabled={loading || !canCreateOpening}
+            title={!canCreateOpening ? "Disponível para a gestão do time" : undefined}
           >
             <Inbox className="mr-2 h-4 w-4" /> Candidaturas{" "}
             {canCreateOpening
               ? `(${applications.filter((a) => myOpenings.some((o) => o.id === a.openingId) && a.status === "pending").length})`
               : "🔒"}
+          </TabsTrigger>
+          <TabsTrigger value="invitations" disabled={!session} className="font-display uppercase tracking-wide">
+            <UserPlus className="mr-2 h-4 w-4" /> Convites
           </TabsTrigger>
         </TabsList>
 
@@ -225,12 +300,14 @@ function VagasPage() {
                 (a) => a.openingId === o.id && a.status === "accepted",
               ).length;
               const remaining = Math.max(0, o.slots - acceptedCount);
-              const isFull = remaining === 0 || o.status !== "open";
+              const existing = candidates.find(row=>row.opening_id===o.id && row.player_user_id===userId);
+              const isFull = remaining === 0 || o.status !== "open" || !!existing;
               return (
                 <OpeningCard
                   key={o.id}
                   opening={o}
                   teamName={team?.name ?? "Time"}
+                  applicationStatus={existing?.status}
                   teamShield={team?.shield ?? "⚽"}
                   teamCity={team?.city ?? ""}
                   acceptedCount={acceptedCount}
@@ -240,13 +317,12 @@ function VagasPage() {
                   isPlayer={isPlayerProfile}
                   playerProfile={isPlayerProfile ? activeProfile : null}
                   onRequireLogin={requireLogin}
-                  onApply={(payload) => {
+                  onApply={async (payload) => {
                     if (isFull) {
                       toast.error("Vaga já preenchida.");
-                      return;
+                      return false;
                     }
-                    applyToOpening({ openingId: o.id, ...payload });
-                    toast.success("Inscrição enviada! O capitão vai avaliar seu perfil.");
+                    return applyToOpening(o, payload);
                   }}
                 />
               );
@@ -298,8 +374,7 @@ function VagasPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          setOpeningStatus(o.id, "closed");
-                          toast.info("Vaga encerrada.");
+                          void setOpeningStatus(o.id, "closed");
                         }}
                       >
                         Encerrar
@@ -308,6 +383,7 @@ function VagasPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={accepted >= o.slots}
                         onClick={() => setOpeningStatus(o.id, "open")}
                       >
                         Reabrir
@@ -318,8 +394,7 @@ function VagasPage() {
                       variant="ghost"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => {
-                        deleteOpening(o.id);
-                        toast.success("Vaga removida.");
+                        void deleteOpening(o.id);
                       }}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -345,9 +420,9 @@ function VagasPage() {
                       <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">{a.playerName}</span>
-                          <Badge variant="outline" className="border-border text-xs">
+                          {a.playerAge > 0 && <Badge variant="outline" className="border-border text-xs">
                             {a.playerAge} anos
-                          </Badge>
+                          </Badge>}
                           <ApplicationStatusBadge status={a.status} />
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">{a.experience}</p>
@@ -363,20 +438,14 @@ function VagasPage() {
                           <Button
                             size="sm"
                             className="bg-success text-success-foreground hover:bg-success/90"
-                            disabled={accepted >= o.slots}
-                            title={accepted >= o.slots ? "Vaga já preenchida" : undefined}
+                            disabled={accepted >= o.slots || o.status !== "open"}
+                            title={accepted >= o.slots || o.status !== "open" ? "Vaga indisponível" : undefined}
                             onClick={() => {
                               if (accepted >= o.slots) {
                                 toast.error("Limite de vagas atingido.");
                                 return;
                               }
-                              acceptApplication(a.id, session?.user?.id);
-                              const willFill = accepted + 1 >= o.slots;
-                              toast.success(
-                                willFill
-                                  ? `${a.playerName} aceito! Vaga preenchida — demais inscrições recusadas.`
-                                  : `${a.playerName} aceito no time!`,
-                              );
+                              void decide(a.id,"accepted");
                             }}
                           >
                             <Check className="mr-1 h-4 w-4" /> Aceitar
@@ -386,8 +455,7 @@ function VagasPage() {
                             variant="outline"
                             className="border-destructive/40 text-destructive hover:bg-destructive/10"
                             onClick={() => {
-                              rejectApplication(a.id, session?.user?.id);
-                              toast.info("Inscrição recusada.");
+                              void decide(a.id,"rejected");
                             }}
                           >
                             <X className="mr-1 h-4 w-4" /> Recusar
@@ -408,9 +476,12 @@ function VagasPage() {
             openings={myOpenings}
             applications={applications}
             currentUserId={session?.user?.id}
-            onAccept={(id) => acceptApplication(id, session?.user?.id)}
-            onReject={(id) => rejectApplication(id, session?.user?.id)}
+            onAccept={(id) => void decide(id,"accepted")}
+            onReject={(id) => void decide(id,"rejected")}
           />
+        </TabsContent>
+        <TabsContent value="invitations" className="mt-6">
+          {userId && <TeamInvitations key={userId} userId={userId} managedTeams={managedTeams} preselected={convite} />}
         </TabsContent>
       </Tabs>
     </div>
@@ -492,16 +563,16 @@ function ApplicationsInbox({
             (x) => x.openingId === opening.id && x.status === "accepted",
           ).length;
           const remaining = Math.max(0, opening.slots - acceptedCount);
-          const isFull = remaining === 0;
+          const unavailable = remaining === 0 || opening.status !== "open";
           return (
             <Card key={a.id} className="border-border bg-card">
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{a.playerName}</span>
-                    <Badge variant="outline" className="border-border text-xs">
+                    {a.playerAge > 0 && <Badge variant="outline" className="border-border text-xs">
                       {a.playerAge} anos
-                    </Badge>
+                    </Badge>}
                     <ApplicationStatusBadge status={a.status} />
                     <Badge className="bg-primary/15 text-primary hover:bg-primary/20">
                       <UserPlus className="mr-1 h-3 w-3" /> {opening.position}
@@ -517,7 +588,6 @@ function ApplicationsInbox({
                       <>
                         {" · decidido em "}
                         {new Date(a.decidedAt).toLocaleString("pt-BR")}
-                        {a.decidedBy && a.decidedBy !== "system" && " por capitão"}
                         {a.decidedBy === "system" && " (auto: vaga preenchida)"}
                       </>
                     )}
@@ -528,21 +598,9 @@ function ApplicationsInbox({
                     <Button
                       size="sm"
                       className="bg-success text-success-foreground hover:bg-success/90"
-                      disabled={isFull}
-                      title={isFull ? "Vaga já preenchida" : undefined}
-                      onClick={() => {
-                        if (isFull) {
-                          toast.error("Limite de vagas atingido.");
-                          return;
-                        }
-                        onAccept(a.id);
-                        const willFill = acceptedCount + 1 >= opening.slots;
-                        toast.success(
-                          willFill
-                            ? `${a.playerName} aceito! Vaga preenchida — demais inscrições recusadas.`
-                            : `${a.playerName} aceito no time!`,
-                        );
-                      }}
+                      disabled={unavailable}
+                      title={unavailable ? "Vaga indisponível" : undefined}
+                      onClick={() => onAccept(a.id)}
                     >
                       <Check className="mr-1 h-4 w-4" /> Aceitar
                     </Button>
@@ -550,10 +608,7 @@ function ApplicationsInbox({
                       size="sm"
                       variant="outline"
                       className="border-destructive/40 text-destructive hover:bg-destructive/10"
-                      onClick={() => {
-                        onReject(a.id);
-                        toast.info("Inscrição recusada.");
-                      }}
+                      onClick={() => onReject(a.id)}
                     >
                       <X className="mr-1 h-4 w-4" /> Recusar
                     </Button>
@@ -620,6 +675,7 @@ function EmptyState({
 function OpeningCard({
   opening,
   teamName,
+  applicationStatus,
   teamShield,
   teamCity,
   acceptedCount,
@@ -633,6 +689,7 @@ function OpeningCard({
 }: {
   opening: PositionOpening;
   teamName: string;
+  applicationStatus?: "pending" | "accepted" | "rejected";
   teamShield: string;
   teamCity: string;
   acceptedCount: number;
@@ -644,14 +701,15 @@ function OpeningCard({
   onRequireLogin: () => void;
   onApply: (payload: {
     playerName: string;
-    playerAge: number;
+    playerAge: number | null;
     playerPhone: string;
     experience: string;
     message: string;
-  }) => void;
+  }) => Promise<boolean>;
 }) {
   return (
     <Card className="flex flex-col border-border bg-card transition hover:border-primary/40">
+      {applicationStatus && <div className="p-3 text-sm">Sua candidatura <ApplicationStatusBadge status={applicationStatus} /></div>}
       <div className="border-b border-border p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -704,7 +762,7 @@ function OpeningCard({
           </Badge>
         ) : isFull ? (
           <Button size="sm" disabled variant="outline">
-            Vaga preenchida
+            {applicationStatus ? "Inscrição registrada" : "Vaga preenchida"}
           </Button>
         ) : (
           <ApplyDialog opening={opening} playerProfile={playerProfile} onApply={onApply} />
@@ -723,11 +781,11 @@ function ApplyDialog({
   playerProfile: import("@/lib/auth").UserProfile;
   onApply: (payload: {
     playerName: string;
-    playerAge: number;
+    playerAge: number | null;
     playerPhone: string;
     experience: string;
     message: string;
-  }) => void;
+  }) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const lockedName = playerProfile.name ?? "";
@@ -736,6 +794,7 @@ function ApplyDialog({
   const lockedExp = [playerProfile.position, playerProfile.level].filter(Boolean).join(" · ") || "—";
   const [phone, setPhone] = useState("");
   const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const reset = () => { setPhone(""); setMsg(""); };
 
@@ -752,7 +811,7 @@ function ApplyDialog({
             Inscrição — {opening.position}
           </DialogTitle>
           <DialogDescription>
-            Seus dados de jogador foram preenchidos automaticamente. Apenas o telefone para contato é editável.
+            Informe um telefone de contato e, se quiser, uma mensagem para a gestão do time.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -793,21 +852,21 @@ function ApplyDialog({
           <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
           <Button
             className="bg-gradient-primary text-primary-foreground"
-            disabled={!lockedName || !lockedAge || !phone}
-            onClick={() => {
-              if (!playerProfile.age) {
-                toast.error("Complete sua idade no perfil de jogador antes de se inscrever.");
-                return;
+            disabled={saving || !lockedName || !phone.trim()}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                const saved = await onApply({
+                  playerName: lockedNickname ? `${lockedName} (${lockedNickname})` : lockedName,
+                  playerAge: playerProfile.age ?? null,
+                  playerPhone: phone,
+                  experience: lockedExp,
+                  message: msg,
+                });
+                if (saved) { setOpen(false); reset(); }
+              } finally {
+                setSaving(false);
               }
-              onApply({
-                playerName: lockedNickname ? `${lockedName} (${lockedNickname})` : lockedName,
-                playerAge: Number(lockedAge),
-                playerPhone: phone,
-                experience: lockedExp,
-                message: msg,
-              });
-              setOpen(false);
-              reset();
             }}
           >
             Enviar inscrição
@@ -828,7 +887,7 @@ function NewOpeningDialog({
     slots: number;
     level: "Iniciante" | "Intermediário" | "Avançado";
     description: string;
-  }) => void;
+  }) => Promise<boolean>;
   managedTeams: { id: string; name: string }[];
 }) {
   const [open, setOpen] = useState(false);
@@ -920,21 +979,19 @@ function NewOpeningDialog({
           <Button
             className="bg-gradient-primary text-primary-foreground"
             disabled={!teamId || !desc || Number(slots) < 1}
-            onClick={() => {
+            onClick={async () => {
               if (!teamId) {
                 toast.error("Selecione um time.");
                 return;
               }
-              onCreate({
+              const saved = await onCreate({
                 teamId,
                 position,
                 slots: Number(slots),
                 level,
                 description: desc,
               });
-              toast.success("Vaga anunciada! Jogadores já podem se inscrever.");
-              setOpen(false);
-              reset();
+              if(saved){setOpen(false);reset();}
             }}
           >
             Publicar vaga

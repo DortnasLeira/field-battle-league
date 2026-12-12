@@ -7,26 +7,30 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
+import { useAuth } from "@/lib/auth";
+
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({ meta: [{ title: "Esqueci a senha — PeladaPro" }] }),
   component: ForgotPasswordPage,
 });
 
 function ForgotPasswordPage() {
+  const { loading } = useAuth();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || loading || sent) return;
     setBusy(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw error;
       setSent(true);
-      toast.success("Enviamos um link para o seu e-mail.");
+      toast.success("Se houver uma conta com esse e-mail, você receberá um link.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro");
     } finally {
@@ -50,10 +54,10 @@ function ForgotPasswordPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              disabled={sent}
+              disabled={loading || sent}
             />
           </div>
-          <Button type="submit" disabled={busy || sent} className="w-full">
+          <Button type="submit" disabled={loading || busy || sent} className="w-full">
             {sent ? "Link enviado" : busy ? "Enviando..." : "Enviar link"}
           </Button>
           <p className="text-center text-xs">

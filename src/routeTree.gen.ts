@@ -28,6 +28,7 @@ import { Route as TimeIdRouteImport } from './routes/time.$id'
 import { Route as SumulaMatchIdRouteImport } from './routes/sumula.$matchId'
 import { Route as PerfilEditarRouteImport } from './routes/perfil_.editar'
 import { Route as PerfilIdRouteImport } from './routes/perfil.$id'
+import { Route as PartidaIdRouteImport } from './routes/partida.$id'
 import { Route as JogadorIdRouteImport } from './routes/jogador.$id'
 import { Route as ComplexoEditarRouteImport } from './routes/complexo_.editar'
 import { Route as ComplexoIdRouteImport } from './routes/complexo.$id'
@@ -134,6 +135,11 @@ const PerfilIdRoute = PerfilIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => PerfilRoute,
 } as any)
+const PartidaIdRoute = PartidaIdRouteImport.update({
+  id: '/partida/$id',
+  path: '/partida/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JogadorIdRoute = JogadorIdRouteImport.update({
   id: '/jogador/$id',
   path: '/jogador/$id',
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/complexo/$id': typeof ComplexoIdRoute
   '/complexo/editar': typeof ComplexoEditarRoute
   '/jogador/$id': typeof JogadorIdRoute
+  '/partida/$id': typeof PartidaIdRoute
   '/perfil/$id': typeof PerfilIdRoute
   '/perfil/editar': typeof PerfilEditarRoute
   '/sumula/$matchId': typeof SumulaMatchIdRoute
@@ -240,6 +247,7 @@ export interface FileRoutesByTo {
   '/complexo/$id': typeof ComplexoIdRoute
   '/complexo/editar': typeof ComplexoEditarRoute
   '/jogador/$id': typeof JogadorIdRoute
+  '/partida/$id': typeof PartidaIdRoute
   '/perfil/$id': typeof PerfilIdRoute
   '/perfil/editar': typeof PerfilEditarRoute
   '/sumula/$matchId': typeof SumulaMatchIdRoute
@@ -272,6 +280,7 @@ export interface FileRoutesById {
   '/complexo/$id': typeof ComplexoIdRoute
   '/complexo_/editar': typeof ComplexoEditarRoute
   '/jogador/$id': typeof JogadorIdRoute
+  '/partida/$id': typeof PartidaIdRoute
   '/perfil/$id': typeof PerfilIdRoute
   '/perfil_/editar': typeof PerfilEditarRoute
   '/sumula/$matchId': typeof SumulaMatchIdRoute
@@ -305,6 +314,7 @@ export interface FileRouteTypes {
     | '/complexo/$id'
     | '/complexo/editar'
     | '/jogador/$id'
+    | '/partida/$id'
     | '/perfil/$id'
     | '/perfil/editar'
     | '/sumula/$matchId'
@@ -336,6 +346,7 @@ export interface FileRouteTypes {
     | '/complexo/$id'
     | '/complexo/editar'
     | '/jogador/$id'
+    | '/partida/$id'
     | '/perfil/$id'
     | '/perfil/editar'
     | '/sumula/$matchId'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/complexo/$id'
     | '/complexo_/editar'
     | '/jogador/$id'
+    | '/partida/$id'
     | '/perfil/$id'
     | '/perfil_/editar'
     | '/sumula/$matchId'
@@ -399,6 +411,7 @@ export interface RootRouteChildren {
   ComplexoIdRoute: typeof ComplexoIdRoute
   ComplexoEditarRoute: typeof ComplexoEditarRoute
   JogadorIdRoute: typeof JogadorIdRoute
+  PartidaIdRoute: typeof PartidaIdRoute
   PerfilEditarRoute: typeof PerfilEditarRoute
   SumulaMatchIdRoute: typeof SumulaMatchIdRoute
   TimeIdRoute: typeof TimeIdRoute
@@ -541,6 +554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PerfilIdRouteImport
       parentRoute: typeof PerfilRoute
     }
+    '/partida/$id': {
+      id: '/partida/$id'
+      path: '/partida/$id'
+      fullPath: '/partida/$id'
+      preLoaderRoute: typeof PartidaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jogador/$id': {
       id: '/jogador/$id'
       path: '/jogador/$id'
@@ -659,6 +679,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComplexoIdRoute: ComplexoIdRoute,
   ComplexoEditarRoute: ComplexoEditarRoute,
   JogadorIdRoute: JogadorIdRoute,
+  PartidaIdRoute: PartidaIdRoute,
   PerfilEditarRoute: PerfilEditarRoute,
   SumulaMatchIdRoute: SumulaMatchIdRoute,
   TimeIdRoute: TimeIdRoute,

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -54,6 +54,9 @@ type AuthContextValue = {
   session: Session | null;
   loading: boolean;
   profilesLoaded: boolean;
+  profileError: string | null;
+  recovery: boolean;
+  finishRecovery: () => void;
   profiles: UserProfile[];
   activeProfile: UserProfile | null;
   accountType: AccountType | null;
@@ -76,14 +79,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [accountType, setAccountTypeState] = useState<AccountType | null>(null);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
 
+  const accountId = useRef<string | undefined>(undefined);
+  const generation = useRef(0);
+  const switching = useRef(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState(false);
+  const finishRecovery = useCallback(() => setRecovery(false), []);
+  const userId = session?.user.id;
   // Bootstrap session
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
-      setProfilesLoaded(false);
-      setSession(s);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (accountId.current !== next?.user.id) {
+        accountId.current = next?.user.id;
+        generation.current++;
+        setProfilesLoaded(false);
+        setProfileError(null);
+        setProfiles([]);
+        setActiveId(null);
+        setAccountTypeState(null);
+        setRecovery(false);
+      }
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      if (event === "SIGNED_OUT") setRecovery(false);
+      setSession(next);
       setLoading(false);
     });
     return () => sub.subscription.unsubscribe();
@@ -91,18 +109,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfiles = useCallback(async () => {
     if (loading) return;
-    if (!session?.user) {
+    if (!userId) {
       setProfiles([]);
       setActiveId(null);
       setAccountTypeState(null);
       setProfilesLoaded(true);
       return;
     }
-    const [{ data: profs }, { data: act }, { data: acct }] = await Promise.all([
-      supabase.from("user_profiles").select("*").eq("user_id", session.user.id).order("created_at"),
-      supabase.from("active_profile").select("profile_id").eq("user_id", session.user.id).maybeSingle(),
-      supabase.from("user_account_types" as never).select("account_type").eq("user_id", session.user.id).maybeSingle(),
+    const request = ++generation.current;
+    const [profileResult, activeResult, accountResult] = await Promise.all([
+      supabase.from("user_profiles").select("*").eq("user_id", userId).order("created_at"),
+      supabase.from("active_profile").select("profile_id").eq("user_id", userId).maybeSingle(),
+      supabase.from("user_account_types" as never).select("account_type").eq("user_id", userId).maybeSingle(),
     ]);
+    if (request !== generation.current || userId !== accountId.current) return;
+    if (profileResult.error || activeResult.error || accountResult.error) {
+      setProfileError("Não foi possível carregar seus perfis. Tente novamente.");
+      setProfilesLoaded(true);
+      return;
+    }
+    setProfileError(null);
+    const profs = profileResult.data;
+    const act = activeResult.data;
+    const acct = accountResult.data;
     const list: UserProfile[] = (profs ?? []).map((profile) => ({ ...profile, gallery_urls: profile.gallery ?? [] }));
     setProfiles(list);
     setAccountTypeState(((acct as { account_type?: AccountType } | null)?.account_type) ?? null);
@@ -110,12 +139,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveId(act.profile_id);
     } else if (list.length > 0) {
       setActiveId(list[0].id);
-      await supabase.from("active_profile").upsert({ user_id: session.user.id, profile_id: list[0].id });
+
     } else {
       setActiveId(null);
     }
     setProfilesLoaded(true);
-  }, [session, loading]);
+  }, [userId, loading]);
 
   useEffect(() => {
     refreshProfiles();
@@ -123,11 +152,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setActive = useCallback(
     async (profileId: string) => {
-      if (!session?.user) return;
-      setActiveId(profileId);
-      await supabase.from("active_profile").upsert({ user_id: session.user.id, profile_id: profileId });
+      if (!userId || !profiles.some(profile => profile.id === profileId)) throw new Error("Perfil indisponível nesta conta.");
+      if (switching.current) throw new Error("Aguarde a troca de perfil.");
+      switching.current = true;
+      try {
+        const {error} = await supabase.from("active_profile").upsert({ user_id: userId, profile_id: profileId });
+        if (error) throw new Error(error.message);
+        if (accountId.current === userId) {
+          generation.current++;
+          setActiveId(profileId);
+        }
+      } finally { switching.current = false; }
     },
-    [session],
+    [userId, profiles],
   );
 
   const signOut = useCallback(async () => {
@@ -146,8 +183,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase
         .from("user_account_types" as never)
         .insert({ user_id: session.user.id, account_type: t } as never);
-      if (error && !/duplicate|already/i.test(error.message)) throw error;
-      setAccountTypeState(t);
+      if (error?.code === "23505") {
+        const {data, error: readError} = await supabase.from("user_account_types" as never)
+          .select("account_type").eq("user_id", session.user.id).maybeSingle();
+        if (readError) throw new Error(readError.message);
+        if ((data as {account_type?: AccountType} | null)?.account_type !== t) {
+          throw new Error("O tipo de conta já foi definido.");
+        }
+      } else if (error) throw new Error(error.message);
+      if (accountId.current === session.user.id) setAccountTypeState(t);
     },
     [session, accountType],
   );
@@ -164,10 +208,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const payload = { ...p, user_id: session.user.id };
       const { data, error } = await supabase
         .from("user_profiles")
-        .upsert(payload as never, { onConflict: "user_id,type" })
+        .insert(payload as never)
         .select()
         .single();
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       await refreshProfiles();
       return data as UserProfile;
     },
@@ -179,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { gallery_urls, ...fields } = patch;
       const payload = { ...fields, ...(gallery_urls !== undefined ? { gallery: gallery_urls } : {}) };
       const { error } = await supabase.from("user_profiles").update(payload as never).eq("id", id);
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       await refreshProfiles();
     },
     [refreshProfiles],
@@ -187,7 +231,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const deleteProfile = useCallback(
     async (id: string) => {
-      await supabase.from("user_profiles").delete().eq("id", id);
+      const {error} = await supabase.from("user_profiles").delete().eq("id", id);
+      if (error) throw new Error(error.message);
       await refreshProfiles();
     },
     [refreshProfiles],
@@ -202,6 +247,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session,
     loading,
     profilesLoaded,
+    recovery,
+    profileError,
+    finishRecovery,
     profiles,
     activeProfile,
     accountType,

@@ -146,7 +146,7 @@ function PublicProfilePage() {
             onClick={handleLike} aria-pressed={isLiked} disabled={savingLike || (!!session && likeState.key !== likeKey)}
             variant={isLiked ? "default" : "outline"} 
             size="sm" 
-            className={cn("rounded-full", isLiked && "bg-red-500 hover:bg-red-600 text-white border-red-500")}
+            className={cn("rounded-full", isLiked && "bg-red-700 hover:bg-red-800 text-white border-red-700")}
           >
             <Heart className={cn("mr-1.5 h-4 w-4", isLiked && "fill-current")} /> 
             {isLiked ? "Curtido" : "Curtir"}

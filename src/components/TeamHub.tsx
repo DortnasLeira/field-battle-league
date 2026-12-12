@@ -8,7 +8,9 @@ import { supabase } from "@/integrations/supabase/client";
 
 type Booking = {
   id: string;
-  field_id: string;
+  match_id: string | null;
+  field_id: string | null;
+  sub_field_id: string | null;
   scheduled_at: string;
   duration_minutes: number;
   status: string;
@@ -27,6 +29,10 @@ type Challenge = {
 
 type MatchRow = {
   id: string;
+  shared_challenge_id: string | null;
+  league_competition_id: string | null;
+  league_round: number | null;
+  league_confirmed_location: string | null;
   home_team_id: string | null;
   away_team_id: string | null;
   home_score: number | null;
@@ -49,7 +55,7 @@ export function TeamHub({ teamId, teamName }: { teamId: string; teamName: string
       const [{ data: bk }, { data: ch }, { data: ms }] = await Promise.all([
         supabase
           .from("bookings")
-          .select("id, field_id, scheduled_at, duration_minutes, status")
+          .select("id, field_id, sub_field_id, scheduled_at, duration_minutes, status, match_id")
           .eq("requester_team_id", teamId)
           .gte("scheduled_at", new Date(Date.now() - 7 * 86400000).toISOString())
           .order("scheduled_at", { ascending: true })
@@ -63,19 +69,20 @@ export function TeamHub({ teamId, teamName }: { teamId: string; teamName: string
           .limit(8),
         supabase
           .from("matches")
-          .select("id, home_team_id, away_team_id, home_score, away_score, scheduled_at, status, location")
+          .select("id, home_team_id, away_team_id, home_score, away_score, scheduled_at, status, location, shared_challenge_id, league_competition_id, league_round, league_confirmed_location")
           .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
           .in("status", ["awaiting_score", "scheduled"])
-          .order("scheduled_at", { ascending: false })
+          .order("scheduled_at", { ascending: false, nullsFirst: false })
           .limit(8),
       ]);
 
-      const fids = Array.from(new Set((bk ?? []).map((b: any) => b.field_id)));
-      let fmap: Record<string, string> = {};
-      if (fids.length) {
-        const { data: fs } = await supabase.from("fields").select("id, name").in("id", fids);
-        (fs ?? []).forEach((f: any) => (fmap[f.id] = f.name));
-      }
+      const fieldIds = Array.from(new Set((bk ?? []).flatMap((b) => b.field_id ? [b.field_id] : [])));
+      const subFieldIds = Array.from(new Set((bk ?? []).flatMap((b) => b.sub_field_id ? [b.sub_field_id] : [])));
+      const [{ data: oldFields }, { data: subFields }] = await Promise.all([
+        fieldIds.length ? supabase.from("fields").select("id, name").in("id", fieldIds) : { data: [] },
+        subFieldIds.length ? supabase.from("sub_fields").select("id, name").in("id", subFieldIds) : { data: [] },
+      ]);
+      const fmap = Object.fromEntries([...(oldFields ?? []), ...(subFields ?? [])].map((field) => [field.id, field.name]));
 
       if (!alive) return;
       setBookings((bk ?? []) as Booking[]);
@@ -125,9 +132,10 @@ export function TeamHub({ teamId, teamName }: { teamId: string; teamName: string
             empty="Nenhuma reserva próxima."
             items={bookings.map((b) => ({
               key: b.id,
-              title: fieldNames[b.field_id] ?? "Campo",
+              title: fieldNames[b.sub_field_id ?? b.field_id ?? ""] ?? "Campo",
               subtitle: `${new Date(b.scheduled_at).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${b.duration_minutes}min`,
               status: b.status,
+              href: b.match_id ? `/partida/${b.match_id}` : undefined,
             }))}
           />
 
@@ -148,9 +156,9 @@ export function TeamHub({ teamId, teamName }: { teamId: string; teamName: string
 
           <HubColumn
             icon={<ClipboardCheck className="h-4 w-4 text-primary" />}
-            title="Placares para validar"
-            cta={{ to: "/desafios", label: "Validar" }}
-            empty="Sem súmulas pendentes."
+            title="Partidas agendadas"
+            cta={{ to: "/desafios", label: "Ver batalhas" }}
+            empty="Nenhuma partida agendada."
             items={pendingMatches.map((m) => {
               const home = m.home_team_id === teamId;
               const myScore = home ? m.home_score : m.away_score;
@@ -158,12 +166,13 @@ export function TeamHub({ teamId, teamName }: { teamId: string; teamName: string
               const hasScore = myScore != null && oppScore != null;
               return {
                 key: m.id,
-                title: hasScore ? `${myScore} × ${oppScore}` : "Aguardando placar",
+                title: m.league_competition_id ? `Liga · Rodada ${m.league_round}` :
+                  m.shared_challenge_id ? "Abrir partida" : hasScore ? `${myScore} × ${oppScore}` : "Aguardando placar",
                 subtitle: m.scheduled_at
-                  ? `${new Date(m.scheduled_at).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}${m.location ? ` · ${m.location}` : ""}`
-                  : (m.location ?? "—"),
+                  ? `${new Date(m.scheduled_at).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}${(m.league_confirmed_location ?? m.location) ? ` · ${m.league_confirmed_location ?? m.location}` : ""}`
+                  : (m.location ?? "Horário a definir"),
                 status: m.status,
-                href: `/sumula/${m.id}`,
+                href: m.league_competition_id || m.shared_challenge_id ? `/partida/${m.id}` : `/sumula/${m.id}`,
               };
             })}
           />

@@ -43,6 +43,7 @@ export type Database = {
       }
       bookings: {
         Row: {
+          match_id: string | null
           created_at: string
           duration_minutes: number
           field_id: string
@@ -57,6 +58,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          match_id?: string | null
           created_at?: string
           duration_minutes?: number
           field_id: string
@@ -70,6 +72,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          match_id?: string | null
           created_at?: string
           duration_minutes?: number
           field_id?: string
@@ -83,6 +86,7 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          { foreignKeyName: "bookings_match_id_fkey"; columns: ["match_id"]; isOneToOne: false; referencedRelation: "matches"; referencedColumns: ["id"] },
           {
             foreignKeyName: "bookings_field_id_fkey"
             columns: ["field_id"]
@@ -264,8 +268,59 @@ export type Database = {
           },
         ]
       }
+      league_competitions: {
+        Row: {
+          id: string
+          organizer_user_id: string
+          name: string
+          region: string
+          season: string
+          starts_on: string
+          fixtures_generated_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organizer_user_id: string
+          name: string
+          region: string
+          season: string
+          starts_on: string
+          fixtures_generated_at?: string | null
+          created_at?: string
+        }
+        Update: Partial<Database["public"]["Tables"]["league_competitions"]["Insert"]>
+        Relationships: []
+      }
+      league_entries: {
+        Row: {
+          league_id: string
+          team_id: string
+          status: "pending" | "approved" | "rejected"
+          submitted_by: string
+          submitted_at: string
+          decided_at: string | null
+        }
+        Insert: {
+          league_id: string
+          team_id: string
+          status?: "pending" | "approved" | "rejected"
+          submitted_by: string
+          submitted_at?: string
+          decided_at?: string | null
+        }
+        Update: Partial<Database["public"]["Tables"]["league_entries"]["Insert"]>
+        Relationships: [
+          { foreignKeyName: "league_entries_league_id_fkey"; columns: ["league_id"]; isOneToOne: false; referencedRelation: "league_competitions"; referencedColumns: ["id"] },
+          { foreignKeyName: "league_entries_team_id_fkey"; columns: ["team_id"]; isOneToOne: false; referencedRelation: "teams"; referencedColumns: ["id"] },
+        ]
+      }
       matches: {
         Row: {
+          league_confirmed_location: string | null
+          league_competition_id: string | null
+          league_round: number | null
+          shared_challenge_id: string | null
           away_score: number | null
           away_team_id: string | null
           challenge_id: string | null
@@ -283,6 +338,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          league_confirmed_location?: string | null
+          league_competition_id?: string | null
+          league_round?: number | null
+          shared_challenge_id?: string | null
           away_score?: number | null
           away_team_id?: string | null
           challenge_id?: string | null
@@ -299,6 +358,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          league_confirmed_location?: string | null
+          league_competition_id?: string | null
+          league_round?: number | null
+          shared_challenge_id?: string | null
           away_score?: number | null
           away_team_id?: string | null
           challenge_id?: string | null
@@ -330,6 +393,12 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      position_openings: {
+        Row: { id: string; team_id: string; position: string; slots: number; level: string; description: string; status: string; created_at: string }
+        Insert: { team_id: string; position: string; slots: number; level: string; description: string }
+        Update: { status?: string }
+        Relationships: []
       }
       opening_applications: {
         Row: {
@@ -489,6 +558,7 @@ export type Database = {
       }
       referee_hires: {
         Row: {
+          match_id: string | null
           created_at: string
           hire_date: string
           hire_time: string
@@ -505,6 +575,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          match_id?: string | null
           created_at?: string
           hire_date: string
           hire_time: string
@@ -520,6 +591,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          match_id?: string | null
           created_at?: string
           hire_date?: string
           hire_time?: string
@@ -534,7 +606,8 @@ export type Database = {
           status?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          { foreignKeyName: "referee_hires_match_id_fkey"; columns: ["match_id"]; isOneToOne: false; referencedRelation: "matches"; referencedColumns: ["id"] },]
       }
       referee_reviews: {
         Row: {
@@ -581,6 +654,12 @@ export type Database = {
             referencedColumns: ["referee_id"]
           },
         ]
+      }
+      profile_likes: {
+        Row: { user_id: string; profile_id: string }
+        Insert: { user_id: string; profile_id: string }
+        Update: { user_id?: string; profile_id?: string }
+        Relationships: []
       }
       referees: {
         Row: {
@@ -639,6 +718,8 @@ export type Database = {
       }
       sub_fields: {
         Row: {
+          rental_interval: number | null
+          time_offset: string | null
           active: boolean
           available_days: string[]
           available_times: string[]
@@ -654,6 +735,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          rental_interval?: number | null
+          time_offset?: string | null
           active?: boolean
           available_days?: string[]
           available_times?: string[]
@@ -668,6 +751,8 @@ export type Database = {
           venue_id: string
         }
         Update: {
+          rental_interval?: number | null
+          time_offset?: string | null
           active?: boolean
           available_days?: string[]
           available_times?: string[]
@@ -751,8 +836,45 @@ export type Database = {
           },
         ]
       }
+      team_invitations: {
+        Row: {
+          id: string
+          team_id: string
+          player_user_id: string
+          player_profile_id: string
+          invited_by: string
+          status: "pending" | "accepted" | "declined" | "closed"
+          created_at: string
+          decided_at: string | null
+        }
+        Insert: {
+          id?: string
+          team_id: string
+          player_user_id: string
+          player_profile_id: string
+          invited_by: string
+          status?: "pending" | "accepted" | "declined" | "closed"
+          created_at?: string
+          decided_at?: string | null
+        }
+        Update: Partial<Database["public"]["Tables"]["team_invitations"]["Insert"]>
+        Relationships: [
+          { foreignKeyName: "team_invitations_team_id_fkey"; columns: ["team_id"]; isOneToOne: false; referencedRelation: "teams"; referencedColumns: ["id"] },
+          { foreignKeyName: "team_invitations_player_profile_id_fkey"; columns: ["player_profile_id"]; isOneToOne: false; referencedRelation: "user_profiles"; referencedColumns: ["id"] },
+        ]
+      }
+      team_roster: {
+        Row: { team_id: string; player_user_id: string; player_profile_id: string; joined_at: string }
+        Insert: { team_id: string; player_user_id: string; player_profile_id: string; joined_at?: string }
+        Update: Partial<Database["public"]["Tables"]["team_roster"]["Insert"]>
+        Relationships: [
+          { foreignKeyName: "team_roster_team_id_fkey"; columns: ["team_id"]; isOneToOne: false; referencedRelation: "teams"; referencedColumns: ["id"] },
+          { foreignKeyName: "team_roster_player_profile_id_fkey"; columns: ["player_profile_id"]; isOneToOne: false; referencedRelation: "user_profiles"; referencedColumns: ["id"] },
+        ]
+      }
       team_members: {
         Row: {
+          is_vice: boolean
           created_at: string
           id: string
           role: Database["public"]["Enums"]["team_role"]
@@ -761,6 +883,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          is_vice?: boolean
           created_at?: string
           id?: string
           role: Database["public"]["Enums"]["team_role"]
@@ -768,6 +891,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          is_vice?: boolean
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["team_role"]
@@ -996,6 +1120,9 @@ export type Database = {
       }
       venues: {
         Row: {
+          amenities: string[]
+          latitude: number | null
+          longitude: number | null
           address: string | null
           bio: string | null
           city: string | null
@@ -1009,6 +1136,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amenities?: string[]
+          latitude?: number | null
+          longitude?: number | null
           address?: string | null
           bio?: string | null
           city?: string | null
@@ -1021,6 +1151,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          amenities?: string[]
+          latitude?: number | null
+          longitude?: number | null
           address?: string | null
           bio?: string | null
           city?: string | null
@@ -1039,6 +1172,59 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_league: { Args: { _name: string; _region: string; _season: string; _starts_on: string }; Returns: string }
+      enter_league: { Args: { _league: string; _team: string }; Returns: undefined }
+      decide_league_entry: { Args: { _league: string; _team: string; _approve: boolean }; Returns: undefined }
+      generate_league_fixtures: { Args: { _league: string }; Returns: undefined }
+      schedule_league_match: { Args: { _league: string; _match: string; _kickoff: string; _location: string }; Returns: undefined }
+      submit_league_report: { Args: { _match: string; _home: number; _away: number; _notes: string; _events: Json }; Returns: undefined }
+      review_league_report: { Args: { _match: string; _revision: string; _approve: boolean; _reason: string }; Returns: undefined }
+      league_report_details: {
+        Args: { _match: string }
+        Returns: {
+          league_id: string; league_name: string; league_round: number; home_name: string; away_name: string;
+          scheduled_at: string | null; location: string | null; referee_name: string | null; available_at: string | null;
+          report_status: "waiting" | "pending" | "returned" | "validated" | "legacy";
+          revision: string | null; home_score: number | null; away_score: number | null;
+          notes: string | null; review_note: string | null; can_submit: boolean; can_review: boolean;
+          home_id: string; away_id: string; events: Json; roster: Json;
+        }[]
+      }
+      league_player_stats: {
+        Args: { _profile?: string; _league?: string }
+        Returns: { player_id: string; name: string; goals: number; own_goals: number; yellows: number; reds: number }[]
+      }
+
+      is_sportist_session: { Args: Record<PropertyKey, never>; Returns: boolean }
+      invite_team_player: { Args: { _team: string; _profile: string }; Returns: undefined }
+      respond_team_invitation: { Args: { _id: string; _accept: boolean }; Returns: undefined }
+
+      team_staff: { Args: { _team: string }; Returns: { user_id: string; name: string; role: "owner" | "vice" | "admin" }[] }
+      search_team_staff: { Args: { _team: string; _name: string }; Returns: { user_id: string; name: string; city: string | null }[] }
+      set_team_staff: { Args: { _team: string; _user: string; _role: "vice" | "admin" | "remove" }; Returns: undefined }
+      transfer_team_ownership: { Args: { _team: string; _user: string }; Returns: undefined }
+      update_team_identity: { Args: { _team: string; _name: string; _city: string }; Returns: undefined }
+      reserve_shared_match: { Args: { _challenge: string; _field: string; _duration: number; _starts_at?: string }; Returns: undefined }
+      respond_shared_booking: { Args: { _challenge: string; _booking: string; _confirm: boolean }; Returns: undefined }
+      request_shared_referee: { Args: { _challenge: string; _referee: string }; Returns: undefined }
+      respond_shared_referee: { Args: { _challenge: string; _hire: string; _accept: boolean }; Returns: undefined }
+      shared_match_details: {
+        Args: { _challenge: string }
+        Returns: {
+          home_name: string; away_name: string; city: string | null; scheduled_at: string | null; proposed_location: string | null
+          booking_id: string | null; booking_status: string | null; field_name: string | null; venue_name: string | null
+          address: string | null; duration_minutes: number | null; hire_id: string | null; hire_status: string | null
+          referee_name: string | null; referee_price: number | null
+          can_coordinate: boolean; can_manage_booking: boolean; can_reply_as_referee: boolean
+          league_id: string | null; league_name: string | null; league_round: number | null
+        }[]
+      }
+      respond_team_challenge: { Args: { _id: string; _accept: boolean }; Returns: undefined }
+      decide_opening_application: { Args: { _id: string; _decision: "accepted" | "rejected" }; Returns: undefined }
+      search_field_slots: {
+        Args: { _city: string; _day: string }
+        Returns: { field_id:string;field_name:string;venue_name:string;city:string;address:string|null;field_type:string;photo_url:string|null;base_price:number;pricing_rules:Json;starts_at:string;slot_time:string;duration_minutes:number }[]
+      }
       cleanup_expired_pending_bookings: {
         Args: Record<PropertyKey, never>
         Returns: number

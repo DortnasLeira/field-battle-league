@@ -1,5 +1,6 @@
+import { safeAuthRedirect } from "@/lib/authRedirect";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, ChevronRight, User, Shield, MapPin, Building2, Award, Phone } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/onboarding")({
     meta: [{ title: "Configurar perfil — PeladaPro" }],
   }),
   validateSearch: (s: Record<string, unknown>): {redirect?:string} => ({
-    redirect: typeof s.redirect === "string" && /^\/campos(?:\?|$)/.test(s.redirect) ? s.redirect : undefined,
+    redirect: safeAuthRedirect(s.redirect),
   }),
   component: OnboardingPage,
 });
@@ -58,22 +59,7 @@ function OnboardingPage() {
   const [form, setForm] = useState({ name: "", nickname: "", city: "", avatar: "⚽", color: "#F59E0B" });
   const [venueForm, setVenueForm] = useState({ address: "", phone: "", bio: "" });
 
-  // Retomar onboarding: se já tem ao menos um perfil dos permitidos, considera concluído.
-  useEffect(() => {
-    if (access.status !== "ready" || !accountType) return;
-    const allowed = ALLOWED_PROFILE_TYPES[accountType];
-    const hasAny = allowed.some((t) => profiles.some((p) => p.type === t));
-    if (hasAny) {
-      const dest =
-        accountType === "business_field"
-          ? "/painel"
-          : accountType === "business_referee"
-          ? "/arbitragem"
-          : "/perfil";
-      if (redirect) window.location.replace(redirect);
-      else navigate({ to: dest });
-    }
-  }, [access.status, accountType, profiles, navigate]);
+
 
 
   const existingTypes = new Set(profiles.map((p) => p.type));
@@ -126,28 +112,20 @@ function OnboardingPage() {
   };
 
   const submit = async () => {
-    if (!selected) return;
-    if (!form.name) {
+    if (!selected || saving) return;
+    if (!form.name.trim()) {
       toast.error("Informe um nome para o perfil.");
       return;
     }
+    setSaving(true);
     try {
-      await upsertProfile({
-        type: selected,
-        name: form.name,
-        nickname: form.nickname || null,
-        city: form.city || null,
-        avatar: form.avatar,
-        color: form.color,
-        frame: "classic",
-      });
-
       if (selected === "field" && session?.user) {
-        const { data: existingVenues } = await supabase
+        const { data: existingVenues, error: venueReadError } = await supabase
           .from("venues" as never)
           .select("id")
           .eq("owner_user_id", session.user.id)
           .limit(1);
+        if (venueReadError) throw venueReadError;
         if (!existingVenues || (existingVenues as { id: string }[]).length === 0) {
           const { error: venueErr } = await supabase
             .from("venues" as never)
@@ -164,11 +142,12 @@ function OnboardingPage() {
       }
 
       if (selected === "referee" && session?.user) {
-        const { data: existingRef } = await supabase
+        const { data: existingRef, error: refereeReadError } = await supabase
           .from("referees" as never)
           .select("referee_id")
           .eq("referee_id", session.user.id)
           .maybeSingle();
+        if (refereeReadError) throw refereeReadError;
         if (!existingRef) {
           const { error: refErr } = await supabase
             .from("referees" as never)
@@ -183,6 +162,16 @@ function OnboardingPage() {
         }
       }
 
+      const created = await upsertProfile({
+        type: selected,
+        name: form.name.trim(),
+        nickname: form.nickname || null,
+        city: form.city || null,
+        avatar: form.avatar,
+        color: form.color,
+        frame: "classic",
+      });
+      if (!created) throw new Error("Não foi possível criar o perfil.");
       toast.success("Perfil criado!");
       const dest =
         selected === "field" ? "/painel" : selected === "referee" ? "/arbitragem" : "/perfil";
@@ -190,7 +179,7 @@ function OnboardingPage() {
       else navigate({ to: dest });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar perfil");
-    }
+    } finally { setSaving(false); }
   };
 
   if (access.status === "loading") {
@@ -278,7 +267,7 @@ function OnboardingPage() {
             })}
           </div>
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            ⚠️ A escolha entre Esportista e Business é definitiva. Você só pode selecionar um perfil aqui.
+            ⚠️ A escolha entre Esportista e Business é definitiva. Contas esportistas podem ter um perfil de jogador e outro de time.
           </p>
           <div className="mt-6 flex justify-end">
             <Button
@@ -311,8 +300,9 @@ function OnboardingPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <Label>Nome</Label>
+                <Label htmlFor="onboarding-name">Nome</Label>
                 <Input
+                  id="onboarding-name"
                   value={form.name}
                   onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
                   placeholder={
@@ -431,7 +421,7 @@ function OnboardingPage() {
             <Button variant="outline" onClick={() => setStep("choose")}>
               Voltar
             </Button>
-            <Button onClick={submit} className="bg-gradient-primary text-primary-foreground">
+            <Button onClick={submit} disabled={saving} className="bg-gradient-primary text-primary-foreground">
               Criar perfil
             </Button>
           </div>

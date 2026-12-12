@@ -1,3 +1,4 @@
+import { LocalReservationList } from "@/components/LocalReservationList";
 import { availableOn } from "@/lib/refereeAvailability";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -18,6 +19,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Challenge } from "@/lib/mockData";
 
 type DbHire = {
+  match_id: string | null;
+  matches?: { league_competition_id: string | null } | null;
   id: string;
   referee_id: string;
   referee_name: string;
@@ -102,7 +105,7 @@ function ArbitragemPage() {
     if (!userId) return;
     const { data } = await supabase
       .from("referee_hires")
-      .select("*")
+      .select("*,matches!referee_hires_match_id_fkey(league_competition_id)")
       .eq("referee_id", userId)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -208,6 +211,7 @@ function ArbitragemPage() {
         </div>
       </div>
 
+      <LocalReservationList role="referee" id={userId} />
       <Section
         title="Solicitações recebidas (tempo real)"
         count={dbPending.length}
@@ -226,6 +230,24 @@ function ArbitragemPage() {
         </div>
       </Section>
 
+
+      <Section title="Partidas com arbitragem confirmada"
+        count={dbHires.filter((hire) => hire.match_id && hire.status === "confirmed").length}
+        empty="Nenhuma partida compartilhada confirmada.">
+        <div className="grid gap-3 md:grid-cols-2">
+          {dbHires.filter((hire) => hire.match_id && hire.status === "confirmed").map((hire) => (
+            <Card key={hire.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <p>{hire.requester_name} · {new Date(hire.hire_date + "T12:00:00").toLocaleDateString("pt-BR")} · {hire.hire_time}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm"><Link to="/partida/$id" params={{ id: hire.match_id! }}>Abrir partida</Link></Button>
+                {hire.matches?.league_competition_id && <Button asChild size="sm">
+                  <Link to="/sumula/$matchId" params={{ matchId: hire.match_id! }}>Abrir súmula</Link>
+                </Button>}
+              </div>
+            </Card>
+          ))}
+        </div>
+      </Section>
 
       <Section title="Pedidos pendentes" count={pending.length} empty="Nenhum pedido novo. Você está livre.">
         <div className="grid gap-3 md:grid-cols-2">
@@ -263,7 +285,7 @@ function ArbitragemPage() {
               <p className="mt-2 text-xs text-muted-foreground">
                 {new Date(m.date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
               </p>
-              <Button asChild className="mt-3 w-full bg-gradient-referee text-background shadow-glow-referee">
+              <Button asChild className="mt-3 w-full bg-gradient-referee text-referee-foreground shadow-glow-referee">
                 <Link to="/sumula/$matchId" params={{ matchId: m.id }}>
                   <FileSignature className="mr-1.5 h-4 w-4" /> Lançar placar e assinar
                 </Link>
@@ -354,7 +376,7 @@ function RequestCard({ challenge, onAccept, onDecline }: { challenge: Challenge;
         <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
           <X className="mr-1 h-4 w-4" /> Recusar
         </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-background shadow-glow-referee" onClick={onAccept}>
+        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
           <Check className="mr-1 h-4 w-4" /> Aceitar
         </Button>
       </div>
@@ -430,14 +452,16 @@ function DbHireCard({
       {hire.message && (
         <p className="mt-2 rounded-md bg-surface px-2 py-1.5 text-xs italic text-muted-foreground">"{hire.message}"</p>
       )}
-      <div className="mt-3 flex gap-2">
+      {hire.match_id ? <Button asChild size="sm" className="mt-3">
+        <Link to="/partida/$id" params={{ id: hire.match_id }}>Abrir partida</Link>
+      </Button> : <div className="mt-3 flex gap-2">
         <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
           <X className="mr-1 h-4 w-4" /> Recusar
         </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-background shadow-glow-referee" onClick={onAccept}>
+        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
           <Check className="mr-1 h-4 w-4" /> Aceitar
         </Button>
-      </div>
+      </div>}
     </Card>
   );
 }

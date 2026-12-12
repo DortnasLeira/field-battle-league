@@ -1,3 +1,4 @@
+import { venueAmenities } from "@/lib/venueAmenities";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Building2, Loader2, Save } from "lucide-react";
@@ -33,6 +34,9 @@ type Venue = {
   address: string | null;
   phone: string | null;
   bio: string | null;
+  amenities?: string[];
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 function EditVenuePage() {
@@ -43,7 +47,8 @@ function EditVenuePage() {
   const { session, profiles } = useAuth();
   const navigate = useNavigate();
   const [venue, setVenue] = useState<Venue | null>(null);
-  const [form, setForm] = useState({ name: "", city: "", address: "", phone: "", bio: "" });
+  const [form, setForm] = useState({ name: "", city: "", address: "", phone: "", bio: "", latitude: "", longitude: "" });
+  const [amenities, setAmenities] = useState<string[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -62,12 +67,15 @@ function EditVenuePage() {
       const v = (data as Venue | null) ?? null;
       setVenue(v);
       if (v) {
+        setAmenities(v.amenities ?? []);
         setForm({
           name: v.name ?? "",
           city: v.city ?? "",
           address: v.address ?? "",
           phone: v.phone ?? "",
           bio: v.bio ?? "",
+          latitude: v.latitude?.toString() ?? "",
+          longitude: v.longitude?.toString() ?? "",
         });
       }
       setLoadingData(false);
@@ -80,6 +88,15 @@ function EditVenuePage() {
       toast.error("Nome é obrigatório.");
       return;
     }
+    const readCoordinate = (value: string) => value.trim() ? Number(value.trim().replace(",", ".")) : null;
+    const latitude = readCoordinate(form.latitude);
+    const longitude = readCoordinate(form.longitude);
+    if ((latitude === null) !== (longitude === null) ||
+      (latitude !== null && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) ||
+      (longitude !== null && (!Number.isFinite(longitude) || Math.abs(longitude) > 180))) {
+      toast.error("Informe latitude e longitude válidas ou deixe os dois campos vazios.");
+      return;
+    }
     setSaving(true);
     const { error } = await supabase
       .from("venues" as never)
@@ -89,6 +106,9 @@ function EditVenuePage() {
         address: form.address.trim() || null,
         phone: form.phone.trim() || null,
         bio: form.bio.trim() || null,
+        amenities,
+        latitude,
+        longitude,
       } as never)
       .eq("id", venue.id);
     setSaving(false);
@@ -173,6 +193,19 @@ function EditVenuePage() {
           </div>
         </div>
         <div className="flex justify-end">
+          <fieldset className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+            <legend className="px-2 font-semibold">Localização pública da arena</legend>
+            <p className="text-sm text-muted-foreground sm:col-span-2">Informe as coordenadas do endereço para a arena aparecer no filtro por distância.</p>
+            <label>Latitude<Input inputMode="decimal" value={form.latitude} onChange={e => setForm(f => ({ ...f, latitude: e.target.value }))} /></label>
+            <label>Longitude<Input inputMode="decimal" value={form.longitude} onChange={e => setForm(f => ({ ...f, longitude: e.target.value }))} /></label>
+          </fieldset>
+          <fieldset className="grid gap-2 rounded-xl border p-4">
+            <legend className="px-2 font-semibold">Comodidades</legend>
+            {venueAmenities.map(item => <label key={item} className="flex items-center gap-2">
+              <input type="checkbox" checked={amenities.includes(item)} onChange={e => setAmenities(current => e.target.checked ? [...current, item] : current.filter(value => value !== item))} />
+              {item}
+            </label>)}
+          </fieldset>
           <Button onClick={save} disabled={saving || aiBusy} className="bg-gradient-primary text-primary-foreground">
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Salvar alterações

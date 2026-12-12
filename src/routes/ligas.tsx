@@ -1,301 +1,308 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { Trophy, Users, Calendar, Plus, Check } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { TeamBadge } from "@/components/TeamBadge";
-import { computeStandings, useStore } from "@/lib/store";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/lib/auth";
-import { submitScoreFn } from "@/lib/scores.functions";
+import { computeStandings } from "@/lib/store";
+import { LeaguePlayerStats } from "@/components/LeaguePlayerStats";
 
 export const Route = createFileRoute("/ligas")({
-  head: () => ({
-    meta: [
-      { title: "Ligas e Ranking — PeladaPro" },
-      { name: "description", content: "Tabela de classificação, inscrições em ligas regionais e validação de placares." },
-    ],
+  validateSearch: (search: Record<string, unknown>): { liga?: string } => ({
+    liga: typeof search.liga === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(search.liga) ? search.liga : undefined,
   }),
+  head: () => ({ meta: [{ title: "Ligas — PeladaPro" }] }),
   component: LigasPage,
 });
 
+type League = Tables<"league_competitions">;
+type Team = Pick<Tables<"teams">, "id" | "name">;
+type Entry = Pick<Tables<"league_entries">, "team_id" | "status"> & { teams: { name: string } | null };
+type Fixture = Pick<Tables<"matches">, "id" | "league_round" | "home_team_id" | "away_team_id" | "status"
+  | "home_score" | "away_score" | "scheduled_at" | "location" | "league_confirmed_location">;
+type Operation = () => PromiseLike<{ error: { message: string } | null }>;
+type Run = (operation: Operation, message: string) => Promise<boolean>;
+
+const zone = "America/Sao_Paulo";
+const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short" });
+const localTime = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
+const matchDate = new Intl.DateTimeFormat("pt-BR", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
+const entryStatus = { pending: "Pendente", approved: "Aprovada", rejected: "Recusada" };
+
 function LigasPage() {
-  const { leagues, matches, currentTeamId, joinLeague, leaveLeague, teams, submitScore, validateScore, createLeague } = useStore();
-  const { session, activeProfile } = useAuth();
-  const navigate = useNavigate();
-  const [activeLeague, setActiveLeague] = useState(leagues[0]?.id ?? "");
-  const canCreate = !!activeProfile && (activeProfile.type === "team" || activeProfile.type === "field");
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl uppercase tracking-wide sm:text-4xl">Ligas & Ranking</h1>
-          <p className="text-sm text-muted-foreground">Inscreva seu time, acompanhe a tabela e valide resultados.</p>
-        </div>
-        {!session ? (
-          <Button variant="outline" onClick={() => { toast.error("Faça login com perfil de Time ou Campo para criar uma liga."); navigate({ to: "/auth" }); }}>
-            <Plus className="mr-2 h-4 w-4" /> Entrar para criar
-          </Button>
-        ) : canCreate ? (
-          <CreateLeagueDialog onCreate={(d) => { createLeague(d); toast.success(`Liga "${d.name}" criada!`); }} />
-        ) : (
-          <Button variant="outline" disabled title="Apenas perfis de Time ou Campo podem criar ligas">
-            <Plus className="mr-2 h-4 w-4" /> Apenas Time/Campo cria liga
-          </Button>
-        )}
-      </div>
-
-      <Tabs value={activeLeague} onValueChange={setActiveLeague}>
-        <TabsList className="h-auto flex-wrap bg-surface p-1">
-          {leagues.map((l) => (
-            <TabsTrigger
-              key={l.id}
-              value={l.id}
-              className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow"
-            >
-              <Trophy className="mr-2 h-3.5 w-3.5" />
-              {l.name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {leagues.map((league) => {
-          const standings = computeStandings(league.id, matches, league.teamIds);
-          const isJoined = league.teamIds.includes(currentTeamId);
-          const leagueMatches = matches.filter((m) => m.leagueId === league.id);
-          const pending = leagueMatches.filter(
-            (m) =>
-              (m.status === "awaiting_score" || m.status === "awaiting_validation") &&
-              (m.homeId === currentTeamId || m.awayId === currentTeamId),
-          );
-
-          return (
-            <TabsContent key={league.id} value={league.id} className="space-y-6">
-              {/* Header info */}
-              <Card className="border-border bg-card p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h2 className="font-display text-2xl uppercase">{league.name}</h2>
-                    <p className="text-sm text-muted-foreground">{league.region} · Temporada {league.season}</p>
-                    <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                      <Badge variant="outline"><Users className="mr-1 h-3 w-3" />{league.teamIds.length} times</Badge>
-                      <Badge variant="outline"><Calendar className="mr-1 h-3 w-3" />Início {new Date(league.startDate).toLocaleDateString("pt-BR")}</Badge>
-                    </div>
-                  </div>
-                  {!session ? (
-                    <Button variant="outline" onClick={() => { toast.error("Faça login para inscrever seu time."); navigate({ to: "/auth" }); }}>
-                      <Plus className="mr-2 h-4 w-4" /> Entrar para inscrever
-                    </Button>
-                  ) : isJoined ? (
-                    <Button variant="outline" onClick={() => { leaveLeague(league.id, currentTeamId); toast.success("Time removido da liga."); }}>
-                      Sair da liga
-                    </Button>
-                  ) : (
-                    <Button className="bg-gradient-primary text-primary-foreground shadow-glow hover:opacity-90"
-                      onClick={() => { joinLeague(league.id, currentTeamId); toast.success(`${teams.find(t=>t.id===currentTeamId)?.name} inscrito!`); }}>
-                      <Plus className="mr-2 h-4 w-4" /> Inscrever meu time
-                    </Button>
-                  )}
-                </div>
-              </Card>
-
-              {/* Pending placar */}
-              {session && pending.length > 0 && (
-                <Card className="border-accent/40 bg-accent/5 p-6">
-                  <h3 className="mb-4 font-display text-lg uppercase tracking-wide text-accent">⚠ Placares pendentes</h3>
-                  <div className="space-y-3">
-                    {pending.map((m) => (
-                      <PendingMatchRow key={m.id} matchId={m.id} onSubmit={submitScore} onValidate={validateScore} />
-                    ))}
-                  </div>
-                </Card>
-              )}
-
-              {/* Standings table */}
-              <Card className="border-border bg-card p-0 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="border-b border-border bg-surface">
-                      <tr className="text-left font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                        <th className="px-4 py-3">#</th>
-                        <th className="px-4 py-3">Time</th>
-                        <th className="px-3 py-3 text-center">P</th>
-                        <th className="px-3 py-3 text-center">J</th>
-                        <th className="px-3 py-3 text-center">V</th>
-                        <th className="px-3 py-3 text-center">E</th>
-                        <th className="px-3 py-3 text-center">D</th>
-                        <th className="px-3 py-3 text-center">GP</th>
-                        <th className="px-3 py-3 text-center">GC</th>
-                        <th className="px-3 py-3 text-center">SG</th>
-                        <th className="px-3 py-3 text-right">%</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {standings.map((row, i) => {
-                        const isMe = row.teamId === currentTeamId;
-                        const zone = i === 0 ? "border-l-4 border-l-primary" : i < 4 ? "border-l-4 border-l-success/60" : "";
-                        return (
-                          <tr key={row.teamId} className={`${isMe ? "bg-primary/5" : "hover:bg-surface/60"} ${zone}`}>
-                            <td className="px-4 py-3">
-                              <span className="font-display text-lg font-bold text-foreground">{i + 1}</span>
-                            </td>
-                            <td className="px-4 py-3"><TeamBadge teamId={row.teamId} size="sm" /></td>
-                            <td className="px-3 py-3 text-center"><span className="stat-num text-base font-bold text-primary">{row.points}</span></td>
-                            <td className="px-3 py-3 text-center stat-num">{row.played}</td>
-                            <td className="px-3 py-3 text-center stat-num text-success">{row.wins}</td>
-                            <td className="px-3 py-3 text-center stat-num">{row.draws}</td>
-                            <td className="px-3 py-3 text-center stat-num text-destructive">{row.losses}</td>
-                            <td className="px-3 py-3 text-center stat-num">{row.goalsFor}</td>
-                            <td className="px-3 py-3 text-center stat-num">{row.goalsAgainst}</td>
-                            <td className="px-3 py-3 text-center stat-num">{row.goalDiff > 0 ? `+${row.goalDiff}` : row.goalDiff}</td>
-                            <td className="px-3 py-3 text-right stat-num text-muted-foreground">{row.pct}%</td>
-                          </tr>
-                        );
-                      })}
-                      {standings.length === 0 && (
-                        <tr><td colSpan={11} className="p-8 text-center text-sm text-muted-foreground">Sem times inscritos ainda.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="flex flex-wrap gap-4 border-t border-border bg-surface px-4 py-3 text-[11px] text-muted-foreground">
-                  <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-primary"></span>Líder</span>
-                  <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-success/60"></span>Zona de classificação</span>
-                  <span>Critérios: Pontos · Vitórias · Saldo · Gols pró</span>
-                </div>
-              </Card>
-
-              {/* Recent results */}
-              <Card className="border-border bg-card p-6">
-                <h3 className="mb-4 font-display text-lg uppercase tracking-wide">Últimos resultados</h3>
-                <div className="space-y-2">
-                  {leagueMatches.filter((m) => m.status === "completed").slice(-5).reverse().map((m) => (
-                    <div key={m.id} className="flex items-center justify-between rounded-md bg-surface px-4 py-3">
-                      <div className="flex flex-1 items-center justify-end gap-3">
-                        <TeamBadge teamId={m.homeId} size="sm" />
-                      </div>
-                      <div className="mx-4 flex items-center gap-2 font-mono text-xl font-bold">
-                        <span className={m.homeScore! > m.awayScore! ? "text-primary" : ""}>{m.homeScore}</span>
-                        <span className="text-muted-foreground">×</span>
-                        <span className={m.awayScore! > m.homeScore! ? "text-primary" : ""}>{m.awayScore}</span>
-                      </div>
-                      <div className="flex flex-1 items-center gap-3">
-                        <TeamBadge teamId={m.awayId} size="sm" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </TabsContent>
-          );
-        })}
-      </Tabs>
-    </div>
-  );
+  const { session, profiles, loading } = useAuth();
+  if (loading) return <p role="status">Carregando ligas…</p>;
+  if (!session) return <Card className="space-y-3 p-5">
+    <h1 className="font-display text-3xl">Ligas</h1>
+    <p>Entre para acompanhar ligas e inscrever seu time.</p>
+    <Button asChild><Link to="/auth" search={{ redirect: "/ligas" }}>Entrar</Link></Button>
+  </Card>;
+  return <LeagueDirectory key={session.user.id} userId={session.user.id} hasFieldProfile={profiles.some((p) => p.type === "field")} />;
 }
 
-function PendingMatchRow({ matchId, onSubmit, onValidate }: {
-  matchId: string;
-  onSubmit: (id: string, home: number, away: number, by: string) => void;
-  onValidate: (id: string) => void;
-}) {
-  const { matches, currentTeamId, fields, rejectScore } = useStore();
-  const m = matches.find((x) => x.id === matchId)!;
-  const field = fields.find((f) => f.id === m.fieldId);
-  const [home, setHome] = useState(m.homeScore?.toString() ?? "");
-  const [away, setAway] = useState(m.awayScore?.toString() ?? "");
+function LeagueDirectory({ userId, hasFieldProfile }: { userId: string; hasFieldProfile: boolean }) {
+  const { liga } = Route.useSearch();
+  const navigate = useNavigate({ from: "/ligas" });
+  const [leagues, setLeagues] = useState<League[] | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const [directory, staff] = await Promise.all([
+      supabase.from("league_competitions").select("*").order("created_at", { ascending: false }),
+      supabase.from("team_members").select("teams(id,name)").eq("user_id", userId),
+    ]);
+    setFailed(!!directory.error || !!staff.error);
+    if (directory.data) setLeagues(directory.data);
+    if (staff.data) setTeams(staff.data.flatMap((entry) => entry.teams ? [entry.teams] : []));
+  }, [userId]);
 
-  const isWaitingMyValidation = m.status === "awaiting_validation" && m.scoreSubmittedBy !== currentTeamId;
-  const submittedByMe = m.status === "awaiting_validation" && m.scoreSubmittedBy === currentTeamId;
+  useEffect(() => { void load(); }, [load]);
 
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-3">
-        <TeamBadge teamId={m.homeId} size="sm" />
-        {m.status === "awaiting_score" ? (
-          <div className="flex items-center gap-2">
-            <Input className="w-14 text-center stat-num" value={home} onChange={(e) => setHome(e.target.value.replace(/\D/g, ""))} />
-            <span className="text-muted-foreground">×</span>
-            <Input className="w-14 text-center stat-num" value={away} onChange={(e) => setAway(e.target.value.replace(/\D/g, ""))} />
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 stat-num text-2xl font-bold">
-            <span>{m.homeScore}</span><span className="text-muted-foreground">×</span><span>{m.awayScore}</span>
-          </div>
-        )}
-        <TeamBadge teamId={m.awayId} size="sm" />
-      </div>
-      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{new Date(m.date).toLocaleString("pt-BR")} · {field?.name}</span>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        {m.status === "awaiting_score" && (
-          <Button size="sm" className="bg-gradient-primary text-primary-foreground"
-            onClick={async () => {
-              const h = parseInt(home), a = parseInt(away);
-              if (isNaN(h) || isNaN(a)) return toast.error("Informe o placar.");
-              try {
-                await submitScoreFn({ data: { matchId, home: h, away: a, byTeamId: currentTeamId } });
-              } catch {
-                return toast.error("Faça login para enviar o placar.");
-              }
-              onSubmit(matchId, h, a, currentTeamId);
-              toast.success("Placar enviado. Aguardando validação do adversário.");
-            }}>
-            Enviar placar
-          </Button>
-        )}
-        {submittedByMe && (
-          <Badge variant="outline" className="border-warning/40 text-warning">⏳ Aguardando validação adversária</Badge>
-        )}
-        {isWaitingMyValidation && (
-          <>
-            <Button size="sm" variant="outline" onClick={() => { rejectScore(matchId); toast("Placar contestado."); }}>Contestar</Button>
-            <Button size="sm" className="bg-success text-success-foreground hover:opacity-90"
-              onClick={() => { onValidate(matchId); toast.success("Placar validado! Pontos computados."); }}>
-              <Check className="mr-1 h-3.5 w-3.5" /> Validar
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
-  );
+  const current = liga ? leagues?.find((league) => league.id === liga) : leagues?.[0];
+
+  async function select(id: string) {
+    await navigate({ to: "/ligas", search: { liga: id } });
+  }
+
+  return <div className="space-y-5">
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div><h1 className="font-display text-3xl">Ligas</h1><p className="text-muted-foreground">Inscrições, tabela de jogos e classificação.</p></div>
+      {(hasFieldProfile || teams.length > 0) && <CreateLeague onCreated={async (id) => { await load(); await select(id); }} />}
+    </header>
+    {failed && <p role="alert">Falha ao carregar as ligas ou seus times. <Button size="sm" variant="outline" onClick={() => void load()}>Tentar novamente</Button></p>}
+    {!leagues && !failed && <p role="status">Carregando ligas…</p>}
+    {leagues?.length === 0 && <Card className="p-5 text-muted-foreground">Nenhuma liga cadastrada.</Card>}
+    {!!leagues?.length && <label className="block max-w-lg text-sm">Liga
+      <select className="mt-1 block w-full rounded-md border bg-background p-2" value={current?.id ?? ""} onChange={(e) => void select(e.target.value)}>
+        {!current && <option value="" disabled>Selecione uma liga</option>}
+        {leagues.map((league) => <option key={league.id} value={league.id}>{league.name} · {league.season}</option>)}
+      </select>
+    </label>}
+    {liga && leagues && !current && <p>Liga indisponível.</p>}
+    {current && <LeagueDetails key={current.id} league={current} teams={teams} organizer={current.organizer_user_id === userId} refreshLeague={load} />}
+  </div>;
 }
 
-function CreateLeagueDialog({ onCreate }: { onCreate: (d: { name: string; region: string; season: string; startDate: string }) => void }) {
+function CreateLeague({ onCreated }: { onCreated: (id: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [region, setRegion] = useState("");
-  const [season, setSeason] = useState(new Date().getFullYear().toString());
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline"><Plus className="mr-2 h-4 w-4" /> Criar nova liga</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Criar nova liga</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div><Label>Nome</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Liga Sul 2026" /></div>
-          <div><Label>Região</Label><Input value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Ex: Zona Sul — SP" /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Temporada</Label><Input value={season} onChange={(e) => setSeason(e.target.value)} /></div>
-            <div><Label>Início</Label><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
-          </div>
+  const [busy, setBusy] = useState(false);
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc("create_league", {
+        _name: String(form.get("name")), _region: String(form.get("region")),
+        _season: String(form.get("season")), _starts_on: String(form.get("starts")),
+      });
+      if (error) toast.error(error.message);
+      else {
+        await onCreated(data);
+        setOpen(false);
+        toast.success("Liga criada. As inscrições estão abertas.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Criar nova liga</Button></DialogTrigger>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Criar nova liga</DialogTitle><DialogDescription>Cadastre a temporada para receber inscrições de times.</DialogDescription></DialogHeader>
+      <form className="space-y-4" onSubmit={(e) => void create(e)}>
+        <label className="block text-sm">Nome da liga<Input name="name" required minLength={2} maxLength={100} /></label>
+        <label className="block text-sm">Região<Input name="region" required minLength={2} maxLength={100} /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">Temporada<Input name="season" required maxLength={24} defaultValue={localDay.format(new Date()).slice(0, 4)} /></label>
+          <label className="block text-sm">Data de início<Input name="starts" type="date" required defaultValue={localDay.format(new Date())} /></label>
         </div>
-        <DialogFooter>
-          <Button onClick={() => { onCreate({ name, region, season, startDate }); setOpen(false); setName(""); setRegion(""); }}
-            className="bg-gradient-primary text-primary-foreground" disabled={!name || !region}>
-            Criar liga
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+        <Button type="submit" disabled={busy}>Criar liga</Button>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
+function LeagueDetails({ league, teams, organizer, refreshLeague }: {
+  league: League; teams: Team[]; organizer: boolean; refreshLeague: () => Promise<void>;
+}) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [fixtures, setFixtures] = useState<Fixture[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState("");
+  const id = league.id;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const registration = supabase.from("league_entries").select("team_id,status,teams(name)").eq("league_id", id).order("submitted_at");
+    const matches = supabase.from("matches")
+      .select("id,league_round,home_team_id,away_team_id,status,home_score,away_score,scheduled_at,location,league_confirmed_location")
+      .eq("league_competition_id", id).order("league_round").order("scheduled_at").order("id");
+    const [entryResult, fixturesResult] = await Promise.all(
+      signal ? [registration.abortSignal(signal), matches.abortSignal(signal)] : [registration, matches],
+    );
+    if (signal?.aborted) return;
+    setFailed(!!entryResult.error || !!fixturesResult.error);
+    setLoaded(true);
+    if (entryResult.data) setEntries(entryResult.data);
+    if (fixturesResult.data) setFixtures(fixturesResult.data);
+  }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  const run: Run = async (operation, message) => {
+    setWorking(true);
+    try {
+      const { error } = await operation();
+      if (error) { toast.error(error.message); return false; }
+      await load();
+      toast.success(message);
+      return true;
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const pending = entries.filter((entry) => entry.status === "pending");
+  const approved = entries.filter((entry) => entry.status === "approved")
+    .sort((a, b) => (a.teams?.name ?? "").localeCompare(b.teams?.name ?? "", "pt-BR"));
+  const teamNames = new Map(entries.map((entry) => [entry.team_id, entry.teams?.name ?? "Time"]));
+  const ownEntries = entries.filter((entry) => teams.some((team) => team.id === entry.team_id));
+  const eligibleTeams = teams.filter((team) => !ownEntries.some((entry) => entry.team_id === team.id));
+  const teamId = eligibleTeams.some((team) => team.id === selectedTeam) ? selectedTeam : eligibleTeams[0]?.id ?? "";
+  const standings = computeStandings(id, fixtures.flatMap((match) => match.home_team_id && match.away_team_id ? [{
+    leagueId: id, homeId: match.home_team_id, awayId: match.away_team_id,
+    homeScore: match.home_score ?? undefined, awayScore: match.away_score ?? undefined, status: match.status,
+  }] : []), approved.map((entry) => entry.team_id));
+  const rounds = Array.from(new Set(fixtures.map((match) => match.league_round)));
+
+  return <div className="space-y-5">
+    <Card className="space-y-3 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div><h2 className="font-display text-2xl">{league.name}</h2>
+          <p className="text-sm text-muted-foreground">{league.region} · Temporada {league.season} · Início em {league.starts_on.split("-").reverse().join("/")}</p></div>
+        <Badge variant="outline">{league.fixtures_generated_at ? "Inscrições encerradas" : "Inscrições abertas"}</Badge>
+      </div>
+      {failed && <p role="alert">Falha ao carregar inscrições ou jogos. <Button size="sm" variant="outline" onClick={() => void load()}>Tentar novamente</Button></p>}
+      {!loaded && <p role="status">Carregando tabela…</p>}
+      {ownEntries.length > 0 && <ul aria-label="Inscrições dos meus times" className="space-y-1">
+        {ownEntries.map((entry) => <li className="flex flex-wrap items-center gap-2" key={entry.team_id}>{teamNames.get(entry.team_id)} <Badge variant="outline">{entryStatus[entry.status]}</Badge></li>)}
+      </ul>}
+      {loaded && !failed && !league.fixtures_generated_at && teamId && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        void run(() => supabase.rpc("enter_league", { _league: id, _team: teamId }), "Inscrição enviada para avaliação.");
+      }}>
+        <label className="text-sm">Time a inscrever
+          <select className="mt-1 block w-full rounded-md border bg-background p-2" value={teamId} onChange={(event) => setSelectedTeam(event.target.value)}>
+            {eligibleTeams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+          </select>
+        </label>
+        <Button disabled={working}>Inscrever time</Button>
+      </form>}
+    </Card>
+
+    {organizer && loaded && !failed && <Card role="region" aria-label="Inscrições da liga" className="space-y-3 p-5">
+      <h3 className="font-display text-xl">Inscrições da liga</h3>
+      {entries.length === 0 && <p className="text-sm text-muted-foreground">Nenhum time enviou inscrição.</p>}
+      {entries.map((entry) => <div key={entry.team_id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+        <div><p className="font-medium">{teamNames.get(entry.team_id)}</p><p className="text-sm text-muted-foreground">{entryStatus[entry.status]}</p></div>
+        {entry.status === "pending" && <div className="flex gap-2">
+          <Button size="sm" disabled={working} onClick={() => void run(() => supabase.rpc("decide_league_entry", { _league: id, _team: entry.team_id, _approve: true }), "Inscrição aprovada.")}>Aprovar</Button>
+          <Button size="sm" variant="outline" disabled={working} onClick={() => void run(() => supabase.rpc("decide_league_entry", { _league: id, _team: entry.team_id, _approve: false }), "Inscrição recusada.")}>Recusar</Button>
+        </div>}
+      </div>)}
+      {!league.fixtures_generated_at && <div className="space-y-2 pt-2">
+        <p className="text-sm text-muted-foreground">Avalie todas as inscrições e aprove pelo menos dois times. Gerar a tabela encerra as inscrições.</p>
+        <Button disabled={working || approved.length < 2 || pending.length > 0} onClick={() => void run(async () => {
+          const result = await supabase.rpc("generate_league_fixtures", { _league: id });
+          if (!result.error) await refreshLeague();
+          return result;
+        }, "Tabela de jogos gerada.")}>Gerar tabela de jogos</Button>
+      </div>}
+    </Card>}
+
+    <Card role="region" aria-label="Classificação" className="space-y-2 p-5">
+      <h3 className="font-display text-xl">Classificação</h3>
+      {loaded && standings.length === 0 && <p className="text-sm text-muted-foreground">Nenhum time aprovado.</p>}
+      {!!standings.length && <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b text-left text-muted-foreground">
+            {["Pos.", "Time", "Pts", "J", "V", "E", "D", "GP", "GC", "SG"].map((label) => <th key={label} scope="col" className="px-2 py-2">{label}</th>)}
+          </tr></thead>
+          <tbody>{standings.map((row, index) => <tr key={row.teamId} className="border-b last:border-0">
+            <td className="px-2 py-2">{index + 1}</td>
+            <th scope="row" className="min-w-28 px-2 py-2 text-left">
+              <Link to="/time/$id" params={{ id: row.teamId }} className="hover:underline">{teamNames.get(row.teamId)}</Link></th>
+            {[row.points, row.played, row.wins, row.draws, row.losses, row.goalsFor, row.goalsAgainst, row.goalDiff]
+              .map((value, field) => <td key={field} className="px-2 py-2 tabular-nums">{value}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>}
+      <p className="text-xs text-muted-foreground">Vitória vale 3 pontos, empate vale 1. Desempates por vitórias, saldo e gols pró.</p>
+    </Card>
+
+    <LeaguePlayerStats key={id} leagueId={id} />
+    <Card role="region" aria-label="Tabela de jogos" className="space-y-4 p-5">
+      <h3 className="font-display text-xl">Tabela de jogos</h3>
+      {loaded && fixtures.length === 0 && <p className="text-sm text-muted-foreground">A tabela ainda não foi gerada.</p>}
+      {rounds.map((round) => <section key={round} className="space-y-2">
+        <h4 className="font-semibold">Rodada {round}</h4>
+        {fixtures.filter((match) => match.league_round === round).map((match) => <LeagueMatch key={match.id} match={match}
+          home={teamNames.get(match.home_team_id ?? "") ?? "Mandante"} away={teamNames.get(match.away_team_id ?? "") ?? "Visitante"}
+          league={league} organizer={organizer} working={working} run={run}
+          canOpen={organizer || teams.some((team) => team.id === match.home_team_id || team.id === match.away_team_id)} />)}
+      </section>)}
+    </Card>
+  </div>;
+}
+
+function LeagueMatch({ match, home, away, league, organizer, working, run, canOpen }: {
+  match: Fixture; home: string; away: string; league: League; organizer: boolean; working: boolean; run: Run; canOpen: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const finished = match.status === "completed";
+  const time = match.scheduled_at ? new Date(match.scheduled_at) : null;
+  const location = match.league_confirmed_location ?? match.location;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const ok = await run(() => supabase.rpc("schedule_league_match", {
+      _league: league.id, _match: match.id, _kickoff: String(data.get("kickoff")), _location: String(data.get("location")),
+    }), "Horário e local salvos.");
+    if (ok) setEditing(false);
+  }
+
+  return <div className="space-y-3 rounded-md border p-3" role="group" aria-label={home + " × " + away}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div><p className="font-semibold">{home} × {away}</p>
+        <p className="text-sm text-muted-foreground">{time ? matchDate.format(time) : "Horário a definir"}{location ? " · " + location : ""}</p></div>
+      {finished && <Badge aria-label="Placar">{match.home_score} × {match.away_score}</Badge>}
+    </div>
+    {!editing && canOpen && <div className="flex flex-wrap gap-2">
+      {canOpen && <Button size="sm" variant="outline" asChild><Link to="/partida/$id" params={{ id: match.id }}>Abrir partida</Link></Button>}
+      <Button size="sm" variant="outline" asChild><Link to="/sumula/$matchId" params={{ matchId: match.id }}>Abrir súmula</Link></Button>
+      {organizer && !finished && !match.league_confirmed_location && <Button size="sm" variant="outline" disabled={working} onClick={() => setEditing(true)}>{time ? "Editar horário e local" : "Agendar jogo"}</Button>}
+    </div>}
+    {organizer && editing && <form className="grid gap-2 sm:flex sm:flex-wrap sm:items-end" onSubmit={(e) => void submit(e)}>
+        <label className="text-sm">Data e horário<Input type="datetime-local" name="kickoff" required
+          min={league.starts_on + "T00:00"} defaultValue={time ? localTime.format(time).replace(" ", "T") : ""} /></label>
+        <label className="text-sm">Local do jogo<Input name="location" placeholder="Opcional antes da reserva" minLength={2} maxLength={160} defaultValue={match.location ?? ""} /></label>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={working}>Salvar horário</Button>
+        <Button type="button" variant="outline" disabled={working} onClick={() => setEditing(false)}>Cancelar</Button>
+      </div>
+    </form>}
+  </div>;
 }

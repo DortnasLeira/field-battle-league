@@ -1,4 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { LocalReservationList } from "@/components/LocalReservationList";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -78,6 +79,7 @@ type SubField = {
 };
 
 type Booking = {
+  match_id: string | null;
   id: string;
   sub_field_id: string | null;
   field_id: string;
@@ -280,10 +282,10 @@ function OwnerPanel() {
               <TabsTrigger
                 key={sf.id}
                 value={sf.id}
-                className="border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-gradient-primary data-[state=active]:text-primary-foreground"
+                className="border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
               >
                 <span className="font-semibold">{sf.name}</span>
-                <span className="ml-2 text-[10px] font-mono opacity-70">
+                <span className="ml-2 text-[10px] font-mono">
                   {TYPE_LABEL[sf.field_type]}
                 </span>
               </TabsTrigger>
@@ -340,6 +342,7 @@ function SubFieldPanel({
         <FieldManagementTab sf={sf} ownerId={ownerId} onSaved={onChanged} />
       </TabsContent>
       <TabsContent value="bookings" className="mt-4">
+        <LocalReservationList role="owner" id={sf.id} />
         <BookingsList bookings={bookings} onChanged={onChanged} />
       </TabsContent>
     </Tabs>
@@ -451,7 +454,6 @@ function FieldManagementTab({
   };
 
   const generateTimeSlots = (): string[] => {
-    const interval = local.rental_interval ?? 1;
     const offset = local.time_offset ?? ":00";
     const slots: string[] = [];
     
@@ -569,7 +571,7 @@ function FieldManagementTab({
                 onClick={toggleActive}
                 className={`h-8 text-xs ${
                   local.active
-                    ? "bg-green-600 hover:bg-green-700 text-white"
+                    ? "bg-green-700 hover:bg-green-800 text-white"
                     : "bg-red-600 hover:bg-red-700 text-white"
                 }`}
               >
@@ -686,6 +688,8 @@ function BookingsList({
 }) {
   const [updating, setUpdating] = useState<string | null>(null);
 
+  const fieldTime = new Intl.DateTimeFormat("pt-BR", { dateStyle:"short", timeStyle:"short", timeZone:"America/Sao_Paulo" });
+
   const updateStatus = async (bookingId: string, newStatus: string) => {
     setUpdating(bookingId);
     const { error } = await supabase
@@ -715,16 +719,21 @@ function BookingsList({
           <div key={b.id} className="flex items-center justify-between rounded-md border border-border bg-surface p-3">
             <div className="flex-1">
               <div className="font-mono text-xs text-muted-foreground">
-                {new Date(b.scheduled_at).toLocaleString("pt-BR")}
+                {fieldTime.format(new Date(b.scheduled_at))} · {b.duration_minutes} min
               </div>
               <div className="text-sm font-semibold">
-                {b.status === "pending" && <span className="text-yellow-600">Pendente</span>}
+                {b.status === "pending" && <span className="text-yellow-600">
+                  {b.match_id && (Date.now() >= Date.parse(b.scheduled_at) || Date.now() - Date.parse(b.created_at) >= 31 * 60_000) ? "Expirada" : "Pendente"}
+                </span>}
                 {b.status === "confirmed" && <span className="text-green-600">Confirmada</span>}
                 {b.status === "cancelled" && <span className="text-red-600">Cancelada</span>}
               </div>
             </div>
             <div className="flex gap-1">
-              {b.status === "pending" && (
+              {b.match_id && <Button asChild variant="outline" size="sm">
+                <Link to="/partida/$id" params={{ id: b.match_id }}>Abrir partida</Link>
+              </Button>}
+              {!b.match_id && b.status === "pending" && (
                 <>
                   <Button
                     size="sm"
