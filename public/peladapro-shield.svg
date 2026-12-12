@@ -1,0 +1,43 @@
+<svg viewBox="0 0 120 128" class="w-full h-full drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Escudo Dinâmico PeladaPRO">
+
+              <g transform="rotate(-42 60 64)">
+                <path d="M55 18H65V106L60 116L55 106V18Z" fill="#D9822B" stroke="#1B2E4A" stroke-width="3.2" stroke-linejoin="round"/>
+                <line x1="60" y1="22" x2="60" y2="104" stroke="#FFF6E8" stroke-width="1.6" stroke-linecap="round"/>
+                <rect x="44" y="20" width="32" height="6" rx="3" fill="#D9822B" stroke="#1B2E4A" stroke-width="3"/>
+                <rect x="56.5" y="7" width="7" height="13" rx="2" fill="#C04218" stroke="#1B2E4A" stroke-width="2.8"/>
+                <circle cx="60" cy="6" r="4.5" fill="#D9822B" stroke="#1B2E4A" stroke-width="2.8"/>
+              </g>
+
+              <g transform="rotate(42 60 64)">
+                <path d="M55 18H65V106L60 116L55 106V18Z" fill="#D9822B" stroke="#1B2E4A" stroke-width="3.2" stroke-linejoin="round"/>
+                <line x1="60" y1="22" x2="60" y2="104" stroke="#FFF6E8" stroke-width="1.6" stroke-linecap="round"/>
+                <rect x="44" y="20" width="32" height="6" rx="3" fill="#D9822B" stroke="#1B2E4A" stroke-width="3"/>
+                <rect x="56.5" y="7" width="7" height="13" rx="2" fill="#C04218" stroke="#1B2E4A" stroke-width="2.8"/>
+                <circle cx="60" cy="6" r="4.5" fill="#D9822B" stroke="#1B2E4A" stroke-width="2.8"/>
+              </g>
+
+              <path d="M60 16L96 29V63C96 87.5 80.5 104.5 60 113C39.5 104.5 24 87.5 24 63V29L60 16Z" fill="#FFFFFF" stroke="#1B2E4A" stroke-width="4.5" stroke-linejoin="round"/>
+              <defs>
+                <clipPath id="shieldClipHeader">
+                  <path d="M60 21.5L90.5 32.5V62.5C90.5 83.8 77.2 98.8 60 106.5C42.8 98.8 29.5 83.8 29.5 62.5V32.5L60 21.5Z"/>
+                </clipPath>
+              </defs>
+              <g clip-path="url(#shieldClipHeader)">
+                <rect x="26" y="20" width="34" height="90" fill="#C04218"/>
+                <rect x="60" y="20" width="34" height="90" fill="#1B2E4A"/>
+                <line x1="60" y1="20" x2="60" y2="108" stroke="#FFFFFF" stroke-width="1.2" stroke-opacity="0.35"/>
+              </g>
+
+              <circle cx="60" cy="62" r="20.5" fill="#FFFFFF" stroke="#1B2E4A" stroke-width="3.5"/>
+              <polygon points="60,52.5 68.5,58.7 65.2,68.7 54.8,68.7 51.5,58.7" fill="#1B2E4A"/>
+              <polygon points="60,42 65.5,45.2 60,48.5 54.5,45.2" fill="#1B2E4A"/>
+              <polygon points="78.5,55.5 76.5,62 72.5,58.5 74.5,52" fill="#1B2E4A"/>
+              <polygon points="41.5,55.5 43.5,62 47.5,58.5 45.5,52" fill="#1B2E4A"/>
+              <polygon points="71.5,77.5 65.5,79.5 65.2,73.5 70.5,71.5" fill="#1B2E4A"/>
+              <polygon points="48.5,77.5 54.5,79.5 54.8,73.5 49.5,71.5" fill="#1B2E4A"/>
+              <line x1="60" y1="52.5" x2="60" y2="48" stroke="#1B2E4A" stroke-width="2"/>
+              <line x1="68.5" y1="58.7" x2="73" y2="57.2" stroke="#1B2E4A" stroke-width="2"/>
+              <line x1="51.5" y1="58.7" x2="47" y2="57.2" stroke="#1B2E4A" stroke-width="2"/>
+              <line x1="65.2" y1="68.7" x2="68" y2="72.5" stroke="#1B2E4A" stroke-width="2"/>
+              <line x1="54.8" y1="68.7" x2="52" y2="72.5" stroke="#1B2E4A" stroke-width="2"/>
+            </svg>

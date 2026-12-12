@@ -1,3 +1,4 @@
+import { LocalReservationList } from "@/components/LocalReservationList";
 import { createFileRoute, Outlet, useChildMatches, Link } from "@tanstack/react-router";
 import { Trophy, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,10 +40,10 @@ function PerfilPage() {
     );
   }
 
-  if (activeProfile.type === "player") return <PlayerDashboard profile={activeProfile} isOwner />;
+  if (activeProfile.type === "player") return <div className="space-y-6"><LocalReservationList role="player" id={access.session?.user.id} /><PlayerDashboard profile={activeProfile} isOwner /></div>;
   if (activeProfile.type === "team") {
     const team = mockTeams[0];
-    return <TeamDashboard team={team} />;
+    return <div className="space-y-6"><LocalReservationList role="player" id={access.session?.user.id} /><TeamDashboard team={team} /></div>;
   }
   if (activeProfile.type === "field") return <FieldDashboard profile={activeProfile} />;
   if (activeProfile.type === "referee") return <RefereeDashboard profile={activeProfile} />;

@@ -19,6 +19,7 @@ import { CityCombobox } from "@/components/CityCombobox";
 import type { Challenge, Referee } from "@/lib/mockData";
 import { REFEREE_TIER_INFO } from "@/lib/mockData";
 import { cn } from "@/lib/utils";
+import type { Tables } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { cityDistanceKm, getCityCoords, getCityUF } from "@/lib/cityDistance";
 
@@ -51,7 +52,13 @@ export const Route = createFileRoute("/desafios")({
 
 
 function DesafiosPage() {
-  const { challenges, currentTeamId, teams, fields, createChallenge } = useStore();
+  const [rows, setRows] = useState<Tables<"challenges">[]>([]);
+  const [teams, setTeams] = useState<{id:string;name:string}[]>([]);
+  const [myTeams, setMyTeams] = useState<string[]>([]);
+  const [fields, setFields] = useState<{id:string;name:string}[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [sending, setSending] = useState(false);
   const { activeProfile, session } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
@@ -62,6 +69,46 @@ function DesafiosPage() {
   const [tab, setTab] = useState<string>("received");
   const [createOpen, setCreateOpen] = useState(false);
   const [opponentId, setOpponentId] = useState<string | undefined>(search.opponent);
+  const userId = session?.user.id;
+  const currentTeamId = myTeams[0] ?? "";
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    async function refresh() {
+      const [members, directory, venues, challenges] = await Promise.all([
+        supabase.from("team_members").select("team_id").eq("user_id", userId!).abortSignal(controller.signal),
+        supabase.from("teams").select("id,name").order("name").abortSignal(controller.signal),
+        supabase.from("venues").select("id,name").order("name").abortSignal(controller.signal),
+        supabase.from("challenges").select("*").order("created_at",{ascending:false}).abortSignal(controller.signal),
+      ]);
+      if (controller.signal.aborted) return;
+      if (members.error || directory.error || venues.error || challenges.error) setLoadError("Falha ao carregar as batalhas.");
+      else {
+        setMyTeams(members.data.map(row=>row.team_id));
+        setTeams(directory.data);
+        setFields(venues.data);
+        setRows(challenges.data);
+        setLoadError("");
+      }
+      setLoading(false);
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 3500);
+    return () => {controller.abort(); window.clearInterval(timer);};
+  }, [userId]);
+  const localClock = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
+  const challenges = rows.flatMap(row => {
+    if (!row.opponent_team_id || !row.scheduled_at || !["pending","accepted","declined"].includes(row.status)) return [];
+    const [date,time] = localClock.format(new Date(row.scheduled_at)).split(" ");
+    return [{id:row.id,fromTeamId:row.created_by_team_id,toTeamId:row.opponent_team_id,fieldId:"",date,time,
+      location:row.location,message:row.description ?? "",status:row.status as Challenge["status"]}];
+  });
+  async function respond(id: string, accept: boolean) {
+    const {error} = await supabase.rpc("respond_team_challenge",{_id:id,_accept:accept});
+    if (error) return toast.error(error.message);
+    setRows(current=>current.map(row=>row.id===id?{...row,status:accept?"accepted":"declined"}:row));
+    toast.success(accept?"Desafio aceito.":"Desafio recusado.");
+  }
 
   // Reage à navegação vinda de /buscar com ?opponent=...
   useEffect(() => {
@@ -89,13 +136,14 @@ function DesafiosPage() {
     return true;
   };
 
-  const received = challenges.filter((c) => c.toTeamId === currentTeamId && c.status === "pending").filter(apply);
-  const sent = challenges.filter((c) => c.fromTeamId === currentTeamId).filter(apply);
+  const received = challenges.filter((c) => myTeams.includes(c.toTeamId)).filter(apply);
+  const pendingReceived = received.filter(item=>item.status==="pending").length;
+  const sent = challenges.filter((c) => myTeams.includes(c.fromTeamId)).filter(apply);
   const accepted = challenges.filter((c) =>
-    (c.fromTeamId === currentTeamId || c.toTeamId === currentTeamId) && c.status === "accepted",
+    (myTeams.includes(c.fromTeamId) || myTeams.includes(c.toTeamId)) && c.status === "accepted",
   ).filter(apply);
 
-  const handleCreate = (payload: { toTeamId: string; fieldId: string; date: string; time: string; message: string }) => {
+  const handleCreate = async (payload: { fromTeamId: string; toTeamId: string; fieldId: string; date: string; time: string; message: string }) => {
     if (activeProfile?.type !== "team") {
       toast.error("Apenas perfis de Time podem criar desafios.");
       return;
@@ -104,15 +152,23 @@ function DesafiosPage() {
       toast.error("Preencha campo, data e horário.");
       return;
     }
-    createChallenge({
-      fromTeamId: currentTeamId,
-      toTeamId: payload.toTeamId,
-      fieldId: payload.fieldId,
-      date: payload.date,
-      time: payload.time,
-      message: payload.message || "Bora pra cima!",
-    });
-    toast.success("Desafio enviado! 🔥");
+    if (sending) return;
+    setSending(true);
+    const scheduled = new Date(payload.date + "T" + payload.time + ":00-03:00");
+    if (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now()) {
+      setSending(false);
+      return toast.error("Escolha uma data e horário futuros.");
+    }
+    const {data,error} = await supabase.from("challenges").insert({
+      created_by_team_id:payload.fromTeamId,opponent_team_id:payload.toTeamId,
+      title:"Desafio contra " + (teams.find(t=>t.id===payload.toTeamId)?.name ?? "time adversário"),
+      description:payload.message.trim(),location:fields.find(f=>f.id===payload.fieldId)?.name ?? null,
+      scheduled_at:scheduled.toISOString(),status:"pending",visibility:"private",
+    }).select().single();
+    setSending(false);
+    if(error) return toast.error(error.message);
+    setRows(current=>[data,...current.filter(row=>row.id!==data.id)]);
+    toast.success("Desafio enviado!");
     setCreateOpen(false);
     setTab("sent");
     navigate({ to: "/desafios", search: {}, replace: true });
@@ -147,6 +203,8 @@ function DesafiosPage() {
         </Button>
       </div>
 
+      {loading && <p role="status">Carregando batalhas…</p>}
+      {loadError && <p role="alert">{loadError}</p>}
       <FiltersPanel
         count={[fStatus !== "all", fDate, fTimeFrom, fTimeTo].filter(Boolean).length}
         onClear={() => { setFStatus("all"); setFDate(""); setFTimeFrom(""); setFTimeTo(""); }}
@@ -169,26 +227,26 @@ function DesafiosPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="bg-surface">
-          <TabsTrigger value="received" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
+          <TabsTrigger disabled={loading} value="received" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Inbox className="mr-2 h-4 w-4" /> Recebidos
-            {received.length > 0 && <span className="ml-2 rounded-full border border-current px-1.5 text-[10px] font-bold">{received.length}</span>}
+            {pendingReceived > 0 && <span className="ml-2 rounded-full border border-current px-1.5 text-[10px] font-bold">{pendingReceived}</span>}
           </TabsTrigger>
-          <TabsTrigger value="sent" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
+          <TabsTrigger disabled={loading} value="sent" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Send className="mr-2 h-4 w-4" /> Enviados
           </TabsTrigger>
-          <TabsTrigger value="accepted" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
+          <TabsTrigger disabled={loading} value="accepted" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Flame className="mr-2 h-4 w-4" /> Confirmados
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="received" className="mt-6">
-          <ChallengeGrid items={received} mode="received" empty="Nenhum desafio recebido. Sua defesa está limpa." />
+          <ChallengeGrid teams={teams} myTeams={myTeams} onRespond={respond} items={received} mode="received" empty="Nenhum desafio recebido. Sua defesa está limpa." />
         </TabsContent>
         <TabsContent value="sent" className="mt-6">
-          <ChallengeGrid items={sent} mode="sent" empty="Você ainda não desafiou ninguém. Vá pra Buscar Campo e provoque." />
+          <ChallengeGrid teams={teams} myTeams={myTeams} onRespond={respond} items={sent} mode="sent" empty="Você ainda não desafiou ninguém. Vá pra Buscar Campo e provoque." />
         </TabsContent>
         <TabsContent value="accepted" className="mt-6">
-          <ChallengeGrid items={accepted} mode="accepted" empty="Sem batalhas marcadas no momento." />
+          <ChallengeGrid teams={teams} myTeams={myTeams} onRespond={respond} items={accepted} mode="accepted" empty="Sem batalhas marcadas no momento." />
       </TabsContent>
       </Tabs>
 
@@ -202,10 +260,12 @@ function DesafiosPage() {
         teams={teams}
         fields={fields}
         currentTeamId={currentTeamId}
+        myTeams={myTeams}
+        sending={sending}
         lockedOpponentId={opponentId}
         initialDate={search.dow ? nextDateForDow(search.dow) : ""}
         initialTime={search.time ?? "20:00"}
-        canCreate={activeProfile?.type === "team"}
+        canCreate={activeProfile?.type === "team" && myTeams.length > 0}
         onSubmit={handleCreate}
       />
 
@@ -219,6 +279,8 @@ function CreateChallengeDialog({
   teams,
   fields,
   currentTeamId,
+  myTeams,
+  sending,
   lockedOpponentId,
   initialDate,
   initialTime,
@@ -230,12 +292,15 @@ function CreateChallengeDialog({
   teams: { id: string; name: string }[];
   fields: { id: string; name: string }[];
   currentTeamId: string;
+  myTeams: string[];
+  sending: boolean;
   lockedOpponentId?: string;
   initialDate?: string;
   initialTime?: string;
   canCreate: boolean;
-  onSubmit: (p: { toTeamId: string; fieldId: string; date: string; time: string; message: string }) => void;
+  onSubmit: (p: { fromTeamId: string; toTeamId: string; fieldId: string; date: string; time: string; message: string }) => void;
 }) {
+  const [fromTeamId,setFromTeamId] = useState(currentTeamId);
   const [toTeamId, setToTeamId] = useState<string>(lockedOpponentId ?? "");
   const [fieldId, setFieldId] = useState<string>(fields[0]?.id ?? "");
   const [date, setDate] = useState<string>(initialDate ?? "");
@@ -244,17 +309,18 @@ function CreateChallengeDialog({
 
   useEffect(() => {
     if (open) {
+      setFromTeamId(myTeams.find(id=>id!==lockedOpponentId) ?? currentTeamId);
       setToTeamId(lockedOpponentId ?? "");
       setFieldId(fields[0]?.id ?? "");
       setDate(initialDate ?? "");
       setTime(initialTime ?? "20:00");
       setMessage("");
     }
-  }, [open, lockedOpponentId, fields, initialDate, initialTime]);
+  }, [open, lockedOpponentId, currentTeamId, initialDate, initialTime]);
 
 
   const opponent = teams.find((t) => t.id === toTeamId);
-  const opponentOptions = teams.filter((t) => t.id !== currentTeamId);
+  const opponentOptions = teams.filter((t) => t.id !== fromTeamId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -276,11 +342,16 @@ function CreateChallengeDialog({
           </div>
         ) : (
           <div className="space-y-3">
+            <label className="grid gap-1">Seu time
+              <select value={fromTeamId} onChange={e=>{setFromTeamId(e.target.value); if (toTeamId === e.target.value) setToTeamId("");}} className="rounded border p-2">
+                {teams.filter(t=>myTeams.includes(t.id) && t.id!==lockedOpponentId).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
             <div>
               <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Adversário</Label>
               {lockedOpponentId ? (
                 <div className="mt-1 rounded-md border border-primary/40 bg-primary/5 p-2.5">
-                  <TeamBadge teamId={lockedOpponentId} size="md" />
+                  {opponent?.name ?? "Time adversário"}
                 </div>
               ) : (
                 <Select value={toTeamId} onValueChange={setToTeamId}>
@@ -333,8 +404,8 @@ function CreateChallengeDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button
             className="bg-gradient-primary text-primary-foreground shadow-glow"
-            disabled={!canCreate}
-            onClick={() => onSubmit({ toTeamId, fieldId, date, time, message })}
+            disabled={sending || !fromTeamId || fromTeamId === toTeamId || !canCreate}
+            onClick={() => onSubmit({ fromTeamId, toTeamId, fieldId, date, time, message })}
           >
             Enviar desafio
           </Button>
@@ -344,19 +415,27 @@ function CreateChallengeDialog({
   );
 }
 
-function ChallengeGrid({ items, mode, empty }: { items: Challenge[]; mode: "received" | "sent" | "accepted"; empty: string }) {
-  if (items.length === 0) {
-    return (
-      <Card className="border-dashed border-border bg-card p-12 text-center">
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      </Card>
-    );
-  }
-  return (
-    <div className="grid gap-4 md:auto-rows-fr md:grid-cols-2">
-      {items.map((c) => <ChallengeCard key={c.id} challenge={c} mode={mode} />)}
-    </div>
-  );
+function ChallengeGrid({items, mode, empty, teams, myTeams, onRespond}: {
+  items: (Challenge & {location:string|null})[]; mode:"received"|"sent"|"accepted"; empty:string;
+  teams:{id:string;name:string}[]; myTeams:string[]; onRespond:(id:string,accept:boolean)=>void;
+}) {
+  if (!items.length) return <Card className="p-8 text-center text-muted-foreground">{empty}</Card>;
+  return <div className="grid gap-4 md:grid-cols-2">
+    {items.map(challenge => {
+      const received = myTeams.includes(challenge.toTeamId);
+      const other = teams.find(t=>t.id === (received ? challenge.fromTeamId : challenge.toTeamId));
+      return <Card key={challenge.id} className="space-y-2 p-5">
+        <h2 className="font-display text-xl">{other?.name ?? "Time adversário"}</h2>
+        <p>{challenge.date?.split("-").reverse().join("/")} · {challenge.time} · {challenge.location || "Local a combinar"}</p>
+        {challenge.message && <p>{challenge.message}</p>}
+        <Badge variant="outline">{challenge.status==="pending"?"Pendente":challenge.status==="accepted"?"Confirmado":"Recusado"}</Badge>
+        {mode==="received" && challenge.status==="pending" && <div className="flex gap-2">
+          <Button onClick={()=>onRespond(challenge.id,true)}>Aceitar</Button>
+          <Button variant="outline" onClick={()=>onRespond(challenge.id,false)}>Recusar</Button>
+        </div>}
+      </Card>;
+    })}
+  </div>;
 }
 
 function ChallengeCard({ challenge, mode }: { challenge: Challenge; mode: "received" | "sent" | "accepted" }) {
@@ -862,7 +941,7 @@ function AttachRefereeDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancelar</Button>
           <Button
-            className="bg-gradient-referee text-background shadow-glow-referee"
+            className="bg-gradient-referee text-referee-foreground shadow-glow-referee"
             onClick={submit}
             disabled={submitting || loading || !selected}
           >

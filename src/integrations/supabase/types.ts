@@ -331,6 +331,12 @@ export type Database = {
           },
         ]
       }
+      position_openings: {
+        Row: { id: string; team_id: string; position: string; slots: number; level: string; description: string; status: string; created_at: string }
+        Insert: { team_id: string; position: string; slots: number; level: string; description: string }
+        Update: { status?: string }
+        Relationships: []
+      }
       opening_applications: {
         Row: {
           created_at: string
@@ -645,6 +651,8 @@ export type Database = {
       }
       sub_fields: {
         Row: {
+          rental_interval: number | null
+          time_offset: string | null
           active: boolean
           available_days: string[]
           available_times: string[]
@@ -660,6 +668,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          rental_interval?: number | null
+          time_offset?: string | null
           active?: boolean
           available_days?: string[]
           available_times?: string[]
@@ -674,6 +684,8 @@ export type Database = {
           venue_id: string
         }
         Update: {
+          rental_interval?: number | null
+          time_offset?: string | null
           active?: boolean
           available_days?: string[]
           available_times?: string[]
@@ -1002,6 +1014,9 @@ export type Database = {
       }
       venues: {
         Row: {
+          amenities: string[]
+          latitude: number | null
+          longitude: number | null
           address: string | null
           bio: string | null
           city: string | null
@@ -1015,6 +1030,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amenities?: string[]
+          latitude?: number | null
+          longitude?: number | null
           address?: string | null
           bio?: string | null
           city?: string | null
@@ -1027,6 +1045,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          amenities?: string[]
+          latitude?: number | null
+          longitude?: number | null
           address?: string | null
           bio?: string | null
           city?: string | null
@@ -1045,9 +1066,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      respond_team_challenge: { Args: { _id: string; _accept: boolean }; Returns: undefined }
+      decide_opening_application: { Args: { _id: string; _decision: "accepted" | "rejected" }; Returns: undefined }
       search_field_slots: {
         Args: { _city: string; _day: string }
-        Returns: { field_id:string;field_name:string;venue_name:string;city:string;address:string|null;field_type:string;photo_url:string|null;base_price:number;pricing_rules:Json;starts_at:string;slot_time:string }[]
+        Returns: { field_id:string;field_name:string;venue_name:string;city:string;address:string|null;field_type:string;photo_url:string|null;base_price:number;pricing_rules:Json;starts_at:string;slot_time:string;duration_minutes:number }[]
       }
       cleanup_expired_pending_bookings: {
         Args: Record<PropertyKey, never>

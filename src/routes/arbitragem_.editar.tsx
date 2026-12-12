@@ -370,7 +370,7 @@ function EditRefereePage() {
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={save} disabled={saving || aiBusy} className="bg-gradient-referee text-background shadow-glow-referee">
+        <Button onClick={save} disabled={saving || aiBusy} className="bg-gradient-referee text-referee-foreground shadow-glow-referee">
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Salvar perfil
         </Button>

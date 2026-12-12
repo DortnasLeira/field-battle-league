@@ -11,9 +11,9 @@
 }
 
 @theme inline {
-  --font-display: "Oswald", "Bebas Neue", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "Plus Jakarta Sans", system-ui, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -21,6 +21,9 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
 
+  --color-nav: var(--nav);
+  --color-nav-caption: var(--nav-caption);
+  --color-primary-ink: var(--primary-ink);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -57,33 +60,36 @@
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
   /* Graphite base */
-  --background: oklch(0.16 0.012 250);
-  --foreground: oklch(0.97 0.005 250);
+  --nav: #17263a;
+  --primary-ink: #ff9b73;
+  --nav-caption: #efbf8c;
+  --background: #101925;
+  --foreground: #fff;
 
-  --surface: oklch(0.20 0.014 250);
-  --surface-elevated: oklch(0.235 0.016 250);
+  --surface: #172538;
+  --surface-elevated: #20334b;
 
-  --card: oklch(0.20 0.014 250);
-  --card-foreground: oklch(0.97 0.005 250);
+  --card: #172538;
+  --card-foreground: #fff;
 
-  --popover: oklch(0.20 0.014 250);
-  --popover-foreground: oklch(0.97 0.005 250);
+  --popover: #172538;
+  --popover-foreground: #fff;
 
   /* Amber primary - ESPN energy */
-  --primary: oklch(0.78 0.18 60);
-  --primary-foreground: oklch(0.15 0.01 250);
+  --primary: #c04218;
+  --primary-foreground: #fff;
 
-  --secondary: oklch(0.27 0.02 250);
+  --secondary: #23354d;
   --secondary-foreground: oklch(0.97 0.005 250);
 
-  --muted: oklch(0.24 0.015 250);
-  --muted-foreground: oklch(0.68 0.015 250);
+  --muted: #1d2d43;
+  --muted-foreground: #bebcbe;
 
-  --accent: oklch(0.65 0.22 35);
-  --accent-foreground: #111;
+  --accent: #9b3315;
+  --accent-foreground: #fff;
 
   --destructive: oklch(0.62 0.24 25);
   --destructive-foreground: #101010;
@@ -94,9 +100,9 @@
   --warning: oklch(0.82 0.16 85);
   --warning-foreground: oklch(0.15 0.01 250);
 
-  --border: oklch(0.28 0.018 250);
-  --input: oklch(0.28 0.018 250);
-  --ring: oklch(0.78 0.18 60);
+  --border: #344861;
+  --input: #637893;
+  --ring: #d9822b;
 
   --chart-1: oklch(0.78 0.18 60);
   --chart-2: oklch(0.65 0.22 35);
@@ -114,15 +120,15 @@
   --sidebar-ring: oklch(0.78 0.18 60);
 
   /* Referee — neon gold accent to distinguish from players/teams */
-  --referee: oklch(0.88 0.18 95);
-  --referee-foreground: oklch(0.15 0.01 250);
+  --referee: #d9822b;
+  --referee-foreground: #121212;
   --tier-bronze: oklch(0.65 0.13 50);
   --tier-silver: oklch(0.82 0.02 250);
   --tier-gold: oklch(0.88 0.18 95);
 
-  --gradient-primary: linear-gradient(135deg, oklch(0.78 0.18 60), oklch(0.65 0.22 35));
-  --gradient-referee: linear-gradient(135deg, oklch(0.88 0.18 95), oklch(0.78 0.18 70));
-  --gradient-surface: linear-gradient(180deg, oklch(0.20 0.014 250), oklch(0.16 0.012 250));
+  --gradient-primary: linear-gradient(#c04218,#c04218);
+  --gradient-referee: linear-gradient(#d9822b,#d9822b);
+  --gradient-surface: linear-gradient(180deg,var(--surface),var(--background));
   --gradient-hero: radial-gradient(ellipse at top, oklch(0.78 0.18 60 / 0.18), transparent 60%),
                    radial-gradient(ellipse at bottom right, oklch(0.65 0.22 35 / 0.12), transparent 60%);
 }
@@ -141,7 +147,8 @@
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: 0.01em;
+    letter-spacing: -0.02em;
+    font-weight: 800;
   }
 
   .stat-num {
@@ -151,11 +158,12 @@
 }
 
 @layer utilities {
+  .text-primary { color: var(--primary-ink); }
   .bg-gradient-primary { background-color: var(--primary); background-image: var(--gradient-primary); }
   .bg-gradient-surface { background-image: var(--gradient-surface); }
   .bg-gradient-hero { background-image: var(--gradient-hero); }
   .text-gradient-primary {
-    background-image: var(--gradient-primary);
+    background-image: linear-gradient(var(--primary-ink), var(--primary-ink));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -228,33 +236,36 @@ select option[selected] {
 
 :root[data-theme="claro"] {
   color-scheme: light;
-  --background: #f4f6f2;
-  --foreground: #18251f;
-  --card: #ffffff;
-  --surface: #edf2eb;
-  --surface-elevated: #e0e9de;
-  --card-foreground: var(--foreground);
+  --nav: #1b2e4a;
+  --primary-ink: #a93815;
+  --nav-caption: #f5c68f;
+  --background: #f7f6f2;
+  --foreground: #1b2e4a;
+  --card: #fff;
+  --surface: #efede6;
+  --surface-elevated: #e9e6dd;
+  --card-foreground: #1b2e4a;
   --popover: #fff;
-  --popover-foreground: var(--foreground);
-  --primary: #a54109;
-  --primary-foreground: white;
-  --accent: #aa3912;
-  --accent-foreground: white;
+  --popover-foreground: #1b2e4a;
+  --primary: #c04218;
+  --primary-foreground: #fff;
+  --accent: #9b3315;
+  --accent-foreground: #fff;
   --secondary: #e3ebe2;
   --secondary-foreground: var(--foreground);
   --muted: #e8ede6;
-  --muted-foreground: #49594e;
-  --input: #9ba89e;
-  --border: #c9d3c9;
-  --ring: #ad490c;
+  --muted-foreground: #49576a;
+  --input: #8a8274;
+  --border: #d6d1c7;
+  --ring: #a63a18;
   --success: #227047;
   --success-foreground: white;
   --warning: #8a5700;
   --warning-foreground: white;
   --destructive: #b22635;
   --destructive-foreground: white;
-  --referee: #886206;
-  --referee-foreground: white;
+  --referee: #855015;
+  --referee-foreground: #fff;
   --tier-gold: #856400;
   --tier-silver: #546475;
   --tier-bronze: #814922;
@@ -266,8 +277,8 @@ select option[selected] {
   --sidebar-primary-foreground: white;
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --gradient-primary: linear-gradient(135deg,#a74808,#ab351d);
-  --gradient-referee: linear-gradient(135deg,#856000,#74520a);
+  --gradient-primary: linear-gradient(#c04218,#c04218);
+  --gradient-referee: linear-gradient(#855015,#855015);
   --gradient-surface: linear-gradient(180deg,#fff,var(--surface));
 }
 .stadium-switch { width: 58px; height: 44px; display: grid; align-items: center; cursor: pointer; }
@@ -287,3 +298,6 @@ select option[selected] {
 :root:not([data-theme="claro"]) .stadium-sky > svg:nth-child(2) { opacity: 1; }
 :root:not([data-theme="claro"]) .stadium-ball { transform: none; }
 @media (prefers-reduced-motion: reduce) { .stadium-ball { transition: none; } }
+
+.brand-page-heading {display:flex;align-items:center;flex-wrap:wrap;gap:.85rem;padding-block:.5rem 1rem;border-bottom:1px solid var(--border)}
+.brand-page-heading > svg {width:2.6rem;height:2.6rem;padding:.55rem;border-radius:.75rem;background:var(--primary);color:var(--primary-foreground)}

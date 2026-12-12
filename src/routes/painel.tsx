@@ -1,3 +1,4 @@
+import { LocalReservationList } from "@/components/LocalReservationList";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -340,6 +341,7 @@ function SubFieldPanel({
         <FieldManagementTab sf={sf} ownerId={ownerId} onSaved={onChanged} />
       </TabsContent>
       <TabsContent value="bookings" className="mt-4">
+        <LocalReservationList role="owner" id={sf.id} />
         <BookingsList bookings={bookings} onChanged={onChanged} />
       </TabsContent>
     </Tabs>
@@ -451,7 +453,6 @@ function FieldManagementTab({
   };
 
   const generateTimeSlots = (): string[] => {
-    const interval = local.rental_interval ?? 1;
     const offset = local.time_offset ?? ":00";
     const slots: string[] = [];
     
@@ -686,6 +687,8 @@ function BookingsList({
 }) {
   const [updating, setUpdating] = useState<string | null>(null);
 
+  const fieldTime = new Intl.DateTimeFormat("pt-BR", { dateStyle:"short", timeStyle:"short", timeZone:"America/Sao_Paulo" });
+
   const updateStatus = async (bookingId: string, newStatus: string) => {
     setUpdating(bookingId);
     const { error } = await supabase
@@ -715,7 +718,7 @@ function BookingsList({
           <div key={b.id} className="flex items-center justify-between rounded-md border border-border bg-surface p-3">
             <div className="flex-1">
               <div className="font-mono text-xs text-muted-foreground">
-                {new Date(b.scheduled_at).toLocaleString("pt-BR")}
+                {fieldTime.format(new Date(b.scheduled_at))} · {b.duration_minutes} min
               </div>
               <div className="text-sm font-semibold">
                 {b.status === "pending" && <span className="text-yellow-600">Pendente</span>}

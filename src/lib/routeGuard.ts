@@ -67,9 +67,9 @@ const REQUIRES_OWNER_PATTERNS = [
 ];
 
 // Rotas exclusivas por tipo de perfil.
-const REQUIRES_FIELD_PATTERNS = [] as string[];
+const REQUIRES_FIELD_PATTERNS = ["/painel", "/complexo/editar"];
 const REQUIRES_REFEREE_PATTERNS = ["/arbitragem"];
-const REQUIRES_BUSINESS_PATTERNS = ["/painel"];
+
 
 export function useRouteGuard() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -110,12 +110,6 @@ export function useRouteGuard() {
       return;
     }
 
-    if (anyMatch(pathname, REQUIRES_BUSINESS_PATTERNS)) {
-      if (!session) return block("Faça login para acessar o painel.", "/auth");
-      if (!isBusiness) return block("Acesso restrito a contas Business.", "/buscar");
-      lastBlocked.current = null;
-      return;
-    }
 
     // 2) Rotas owner-only: exige login; a página valida o ownership e redireciona
     //    caso o recurso não pertença ao usuário.

@@ -1,3 +1,4 @@
+import { LocalReservationList } from "@/components/LocalReservationList";
 import { availableOn } from "@/lib/refereeAvailability";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -208,6 +209,7 @@ function ArbitragemPage() {
         </div>
       </div>
 
+      <LocalReservationList role="referee" id={userId} />
       <Section
         title="Solicitações recebidas (tempo real)"
         count={dbPending.length}
@@ -263,7 +265,7 @@ function ArbitragemPage() {
               <p className="mt-2 text-xs text-muted-foreground">
                 {new Date(m.date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
               </p>
-              <Button asChild className="mt-3 w-full bg-gradient-referee text-background shadow-glow-referee">
+              <Button asChild className="mt-3 w-full bg-gradient-referee text-referee-foreground shadow-glow-referee">
                 <Link to="/sumula/$matchId" params={{ matchId: m.id }}>
                   <FileSignature className="mr-1.5 h-4 w-4" /> Lançar placar e assinar
                 </Link>
@@ -354,7 +356,7 @@ function RequestCard({ challenge, onAccept, onDecline }: { challenge: Challenge;
         <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
           <X className="mr-1 h-4 w-4" /> Recusar
         </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-background shadow-glow-referee" onClick={onAccept}>
+        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
           <Check className="mr-1 h-4 w-4" /> Aceitar
         </Button>
       </div>
@@ -434,7 +436,7 @@ function DbHireCard({
         <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
           <X className="mr-1 h-4 w-4" /> Recusar
         </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-background shadow-glow-referee" onClick={onAccept}>
+        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
           <Check className="mr-1 h-4 w-4" /> Aceitar
         </Button>
       </div>

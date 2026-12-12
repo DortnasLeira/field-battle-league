@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({ meta: [{ title: "Redefinir senha — PeladaPro" }] }),
@@ -16,26 +18,17 @@ function ResetPasswordPage() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    // Supabase publica o evento PASSWORD_RECOVERY ao abrir o link do e-mail
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setReady(true);
-    });
-    // Também aceita se o usuário já tem sessão ativa (link recém aberto)
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+  const { recovery, session, loading, finishRecovery } = useAuth();
+  const ready = recovery && !!session;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ready || busy) return;
     setBusy(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+      finishRecovery();
       toast.success("Senha atualizada!");
       navigate({ to: "/" });
     } catch (err) {
@@ -49,7 +42,9 @@ function ResetPasswordPage() {
     <div className="mx-auto max-w-md py-10 px-4">
       <Card className="p-6">
         <h1 className="font-display text-2xl uppercase tracking-wider">Redefinir senha</h1>
-        {!ready ? (
+        {loading ? (
+          <p role="status">Conferindo link…</p>
+        ) : !ready ? (
           <p className="mt-3 text-sm text-muted-foreground">
             Abra esta página pelo link enviado ao seu e-mail.{" "}
             <Link to="/forgot-password" className="underline">

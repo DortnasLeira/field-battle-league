@@ -247,7 +247,7 @@ function SumulaPage() {
                 <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Assinatura digital</Label>
                 <p className="text-xs">Ao assinar, o resultado é oficializado e o ranking de Times e Jogadores é atualizado.</p>
               </div>
-              <Button onClick={sign} className="bg-gradient-referee text-background shadow-glow-referee">
+              <Button onClick={sign} className="bg-gradient-referee text-referee-foreground shadow-glow-referee">
                 <FileSignature className="mr-1.5 h-4 w-4" /> Assinar súmula
               </Button>
             </div>
