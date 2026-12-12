@@ -1,6 +1,7 @@
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
-import { Trophy, MapPin, Swords, Shield, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Settings, Search, Award, BarChart3, Building2, LayoutDashboard } from "lucide-react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { Trophy, MapPin, Swords, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Settings, Search, Award, BarChart3, Building2, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -54,13 +55,12 @@ const businessFallbackLinks = [
   { to: "/campos", label: "Campos", icon: MapPin },
 ] as const;
 
-const PROTECTED = new Set<string>(["/perfil", "/vagas", "/desafios", "/arbitragem", "/painel", "/ligas", "/ranking", "/pro"]);
+type MenuLink = (typeof sportistLinks | typeof fieldBusinessLinks | typeof refereeBusinessLinks)[number];
+const iconTilt: Partial<Record<MenuLink["to"], number>> = { "/buscar": -13, "/ligas": -6, "/campos": 0, "/desafios": 15 };
 
 export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { session, accountType, profiles } = useAuth();
-  const navigate = useNavigate();
-  const isActive = (to: string) => pathname.startsWith(to);
   const isBusiness = isBusinessAccount(accountType);
   const hasFieldProfile = profiles.some((p) => p.type === "field");
   const hasRefereeProfile = profiles.some((p) => p.type === "referee");
@@ -73,15 +73,7 @@ export function Header() {
           ? fieldBusinessLinks
           : businessFallbackLinks
       : sportistLinks;
-  const cols = links.length;
-
-  const handleNav = (to: string) => (e: React.MouseEvent) => {
-    if (!session && PROTECTED.has(to)) {
-      e.preventDefault();
-      toast.error("Faça login para acessar.");
-      navigate({ to: "/auth", search: { redirect: to } });
-    }
-  };
+  const activeIndex = links.findIndex(({ to }) => pathname === to || pathname.startsWith(to + "/"));
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-nav text-white">
@@ -94,49 +86,70 @@ export function Header() {
           </span>
         </Link>
 
-        <nav className="ml-auto hidden items-center gap-1 xl:flex">
-          {links.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              onClick={handleNav(to)}
-              className={cn(
-                "group inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                isActive(to)
-                  ? "bg-white/15 text-white"
-                  : "text-nav-caption hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <Icon className={cn("h-4 w-4", isActive(to) && "text-nav-caption")} />
-              <span className="font-display uppercase tracking-wide">{label}</span>
-            </Link>
-          ))}
-        </nav>
+        <HeaderNavigation links={links} activeIndex={activeIndex} />
 
         <ThemeSwitch />
         <ProfileSwitcher />
       </div>
 
-      <nav
-        className="grid overflow-x-auto border-t border-white/20 bg-nav xl:hidden"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(68px, 1fr))` }}
-      >
-        {links.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            onClick={handleNav(to)}
-            className={cn(
-              "flex flex-col items-center gap-1 py-2 text-[10px] uppercase tracking-wide",
-              isActive(to) ? "bg-white/15 text-white" : "text-nav-caption",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            <span>{label}</span>
+      <HeaderNavigation links={links} activeIndex={activeIndex} compact />
+    </header>
+  );
+}
+
+function HeaderNavigation({ links, activeIndex, compact = false }: {
+  links: readonly MenuLink[];
+  activeIndex: number;
+  compact?: boolean;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  const activeRoute = links[activeIndex]?.to;
+  const previousRoute = useRef(activeRoute);
+
+  useEffect(() => {
+    const element = nav.current;
+    const link = element?.querySelector<HTMLElement>("[data-current]");
+    const changed = previousRoute.current !== activeRoute;
+    previousRoute.current = activeRoute;
+    if (!element?.clientWidth || !link) return;
+
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (compact) {
+      const bounds = element.getBoundingClientRect();
+      const item = link.getBoundingClientRect();
+      const delta = item.left < bounds.left ? item.left - bounds.left : Math.max(0, item.right - bounds.right);
+      if (delta) element.scrollBy({ left: delta, behavior: reducedMotion || !changed ? "instant" : "smooth" });
+    }
+    if (!changed || reducedMotion) return;
+
+    const tilt = activeRoute ? iconTilt[activeRoute] ?? 8 : 0;
+    const animation = link.querySelector("svg")?.animate([
+      { transform: "translateY(1px) scale(.86)", offset: 0 },
+      { transform: `translateY(-3px) rotate(${tilt}deg) scale(1.23)`, offset: .48 },
+      { transform: `translateY(1px) rotate(${-tilt / 3}deg) scale(.98)`, offset: .78 },
+      { transform: "none", offset: 1 },
+    ], { duration: 390, easing: "cubic-bezier(.22,.74,.24,1)" });
+    return () => animation?.cancel();
+  }, [activeRoute, compact, links]);
+
+  return (
+    <nav ref={nav} aria-label="Menu principal" className={compact
+      ? "header-nav header-nav--compact overflow-x-auto border-t border-white/20 xl:hidden"
+      : "header-nav ml-auto hidden min-w-0 max-w-3xl flex-1 xl:block"}>
+      <div className="header-nav-track" style={{
+        "--nav-count": links.length,
+        "--nav-index": Math.max(0, activeIndex),
+      } as CSSProperties}>
+        <span className="header-nav-indicator" aria-hidden="true" data-visible={activeIndex >= 0 || undefined} />
+        {links.map(({ to, label, icon: Icon }, index) => (
+          <Link key={to} to={to} aria-label={label} aria-current={activeIndex === index ? "page" : undefined}
+            data-current={activeIndex === index || undefined} className="header-nav-link">
+            <Icon aria-hidden="true" />
+            <span aria-hidden="true" className="header-nav-label">{label}</span>
           </Link>
         ))}
-      </nav>
-    </header>
+      </div>
+    </nav>
   );
 }
 
