@@ -394,14 +394,18 @@ select option[selected] {
   .header-nav-link .header-nav-label { transition: none; }
 }
 
-/* The 42 × 23 px track sits inside a touch-sized button. */
+/* Match the header login button's 32 px height while keeping a 44 px hit area. */
 .theme-toggle {
   --motion: 390ms cubic-bezier(.2, .75, .2, 1);
+  --switch-track-width: 58px;
+  --switch-track-height: 32px;
+  --switch-inset: 3px;
+  --switch-thumb-size: calc(var(--switch-track-height) - 2px - 2 * var(--switch-inset));
   --ball-edge: #94461a;
   --ball-panel: #bd561c;
   --ball-base: #ffeabb;
   display: grid;
-  inline-size: 46px;
+  inline-size: calc(var(--switch-track-width) + 4px);
   block-size: 44px;
   place-items: center;
   border-radius: 9px;
@@ -417,10 +421,10 @@ select option[selected] {
 .theme-toggle-track {
   position: relative;
   isolation: isolate;
-  inline-size: 42px;
-  block-size: 23px;
+  inline-size: var(--switch-track-width);
+  block-size: var(--switch-track-height);
   border: 1px solid #ad751d;
-  border-radius: 8px;
+  border-radius: 9px;
   background: linear-gradient(#ddddd7, #f5f4ef);
   box-shadow: inset 0 1px 2px #14100b55, 0 0 3px #f4b7415c;
   transition: border-color var(--motion), box-shadow var(--motion);
@@ -445,16 +449,16 @@ select option[selected] {
 .theme-toggle-thumb {
   position: absolute;
   isolation: isolate;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
+  inset-block-start: var(--switch-inset);
+  inset-inline-start: var(--switch-inset);
   display: grid;
-  inline-size: 17px;
-  block-size: 17px;
+  inline-size: var(--switch-thumb-size);
+  block-size: var(--switch-thumb-size);
   place-items: center;
-  border-radius: 5px;
+  border-radius: 6px;
   background: radial-gradient(ellipse at 102% 28%, #ffd375, transparent 65%), linear-gradient(145deg, #fff, #e6e2d9);
   box-shadow: inset 0 0 0 .5px #fff9, 0 1px 2px #3b2b1a63, 1px 0 3.5px #ffbd46a6;
-  transform: translateX(19px);
+  transform: translateX(calc(var(--switch-track-width) - var(--switch-track-height)));
   transition: transform var(--motion), box-shadow var(--motion);
 }
 
@@ -464,8 +468,8 @@ select option[selected] {
 }
 
 .theme-toggle-ball {
-  inline-size: 13px;
-  block-size: 13px;
+  inline-size: 19px;
+  block-size: 19px;
   transform: rotate(28deg);
   transition: transform var(--motion);
 }
