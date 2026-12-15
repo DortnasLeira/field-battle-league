@@ -74,7 +74,7 @@ function DesafiosPage() {
       const [members, directory, venues, challenges] = await Promise.all([
         supabase.from("team_members").select("team_id").eq("user_id", userId!).abortSignal(controller.signal),
         supabase.from("teams").select("id,name").order("name").abortSignal(controller.signal),
-        supabase.from("venues").select("id,name").order("name").abortSignal(controller.signal),
+        supabase.rpc("directory_venues", {}).select("id,name").order("name").abortSignal(controller.signal),
         supabase.from("challenges").select("*").order("created_at",{ascending:false}).abortSignal(controller.signal),
       ]);
       if (controller.signal.aborted) return;

@@ -15,7 +15,7 @@ type TeamRow = {
   name: string;
   shield: string | null;
   city: string | null;
-  captain: string | null;
+  captain?: string | null;
   founded: number | null;
   preferred_days: string[] | null;
   preferred_times: string[] | null;
@@ -46,14 +46,16 @@ function TeamPublicPage() {
     }
     supabase
       .from("teams")
-      .select("id, name, shield, city, captain, founded, preferred_days, preferred_times, verified, rating, fair_play")
+      .select(session
+        ? "id, name, shield, city, captain, founded, preferred_days, preferred_times, verified, rating, fair_play"
+        : "id, name, shield, city, founded, preferred_days, preferred_times, verified, rating, fair_play")
       .eq("id", id)
       .maybeSingle()
       .then(({ data }) => {
         setTeam((data ?? null) as TeamRow | null);
         setFetching(false);
       });
-  }, [id, loading]);
+  }, [id, loading, session?.user.id]);
 
   if (fetching) return <p className="text-sm text-muted-foreground">Carregando...</p>;
 

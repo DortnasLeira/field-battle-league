@@ -16,7 +16,7 @@ type TeamRow = {
   name: string;
   shield: string | null;
   city: string | null;
-  captain: string | null;
+  captain?: string | null;
   founded: number | null;
   preferred_days: string[] | null;
   preferred_times: string[] | null;
@@ -95,7 +95,7 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
 
       const { data: ts } = await supabase
         .from("teams")
-        .select("id, name, shield, city, captain, founded, preferred_days, preferred_times, verified, rating, fair_play")
+        .select("id, name, shield, city, founded, preferred_days, preferred_times, verified, rating, fair_play")
         .in("id", Array.from(ids));
       const map: Record<string, TeamRow> = {};
       (ts ?? []).forEach((t) => (map[(t as TeamRow).id] = t as TeamRow));

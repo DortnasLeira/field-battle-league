@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth, type UserProfile } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
+import type { Database } from "@/integrations/supabase/types";
 import { PublicPlayerDashboard } from "@/components/PublicPlayerDashboard";
 
 export const Route = createFileRoute("/jogador/$id")({
@@ -14,19 +15,16 @@ export const Route = createFileRoute("/jogador/$id")({
 function PlayerPublicPage() {
   const { id } = Route.useParams();
   const { session, loading } = useAuth();
-  const [player, setPlayer] = useState<UserProfile | null>(null);
+  const [player, setPlayer] = useState<Database["public"]["Functions"]["directory_profiles"]["Returns"][number] | null>(null);
   const [fetching, setFetching] = useState(true);
 
   useEffect(() => {
     if (loading) return;
     supabase
-      .from("user_profiles")
-      .select("*")
-      .eq("id", id)
-      .eq("type", "player")
+      .rpc("directory_profiles", { _id: id, _type: "player" })
       .maybeSingle()
       .then(({ data }) => {
-        setPlayer((data ?? null) as UserProfile | null);
+        setPlayer(data ?? null);
         setFetching(false);
       });
   }, [id, loading]);

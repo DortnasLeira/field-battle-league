@@ -8,13 +8,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { FiltersPanel } from "@/components/FiltersPanel";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Database, Tables } from "@/integrations/supabase/types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 type Referee = Tables<"referees">;
-type Team = Pick<Tables<"teams">, "id" | "name" | "city" | "captain" | "founded" | "shield" | "preferred_days" | "preferred_times" | "rating" | "verified">;
+type PublicProfile = Database["public"]["Functions"]["directory_profiles"]["Returns"][number];
+type Team = Pick<Tables<"teams">, "id" | "name" | "city" | "founded" | "shield" | "preferred_days" | "preferred_times" | "rating" | "verified">;
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth, frameClass, type UserProfile } from "@/lib/auth";
+import { useAuth, frameClass } from "@/lib/auth";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CityCombobox, normalizeCity } from "@/components/CityCombobox";
@@ -104,7 +105,7 @@ function BuscarPage() {
   const [opponent, setOpponent] = useState<Team | null>(null);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
-  const [players, setPlayers] = useState<UserProfile[]>([]);
+  const [players, setPlayers] = useState<PublicProfile[]>([]);
   const [canRecruit, setCanRecruit] = useState(false);
   const { session, activeProfile } = useAuth();
   const navigate = useNavigate();
@@ -118,13 +119,13 @@ function BuscarPage() {
     setLoading(true);
     setLoadError(false);
     Promise.all([
-      supabase.from("user_profiles").select("*").eq("type", "player"),
-      supabase.from("teams").select("id,name,city,captain,founded,shield,preferred_days,preferred_times,rating,verified").order("name"),
+      supabase.rpc("directory_profiles", { _type: "player" }),
+      supabase.from("teams").select("id,name,city,founded,shield,preferred_days,preferred_times,rating,verified").order("name"),
       supabase.from("referees").select("*").eq("active", true).order("display_name"),
       session ? supabase.from("team_members").select("team_id").eq("user_id", session.user.id).limit(1) : { data: [] },
     ]).then(([players, teams, refs, staff]) => {
       if (!active) return;
-      setPlayers((players.data ?? []) as UserProfile[]);
+      setPlayers(players.data ?? []);
       setTeams(teams.data ?? []);
       setReferees(refs.data ?? []);
       setCanRecruit(!!staff.data?.length);
@@ -166,7 +167,7 @@ function BuscarPage() {
 
   const filteredTeams = useMemo(() => {
     const list = teams.filter((t) => {
-      if (!matchesKeywords(q, t.name, t.captain, t.city, ...teamTags(t))) return false;
+      if (!matchesKeywords(q, t.name, t.city, ...teamTags(t))) return false;
       if (cityKey && !normalizeCity(t.city ?? "").includes(cityKey)) return false;
       if (dayOfWeek && !t.preferred_days?.some(d => d === dayOfWeek || d === DAY_LABEL_PT[dayOfWeek])) return false;
       if (!matchesTime(t.preferred_times)) return false;
@@ -434,7 +435,7 @@ function BuscarPage() {
                   onTag={selectTag}
                   onView={() => (session ? navigate({ to: "/jogador/$id", params: { id: p.id } }) : requireLogin())}
                   locked={!session}
-                  canInvite={!!session && canRecruit && p.user_id !== session.user.id}
+                  canInvite={!!session && canRecruit && !p.is_owner}
                 />
               ))}
             </div>
@@ -565,7 +566,7 @@ function BuscarPage() {
 }
 
 
-function PlayerCard({ p, onView, locked, onTag, canInvite }: { p: UserProfile; onView: () => void; locked: boolean; onTag: (tag: string) => void; canInvite: boolean }) {
+function PlayerCard({ p, onView, locked, onTag, canInvite }: { p: PublicProfile; onView: () => void; locked: boolean; onTag: (tag: string) => void; canInvite: boolean }) {
   const initials = (p.name || "?").split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
   return (
     <Card className="flex items-center gap-3 border-border bg-card p-4">

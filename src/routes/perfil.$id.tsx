@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   MapPin,
@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { useAuth, PROFILE_TYPE_EMOJI, PROFILE_TYPE_LABEL } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -34,9 +35,9 @@ export const Route = createFileRoute("/perfil/$id")({
 
 function PublicProfilePage() {
   const { id } = Route.useParams();
-  const { session, activeProfile: myActiveProfile } = useAuth();
+  const { session } = useAuth();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<Database["public"]["Functions"]["directory_profiles"]["Returns"][number] | null>(null);
   const [loading, setLoading] = useState(true);
   const likeKey = session ? session.user.id + ":" + id : "";
   const [likeState, setLikeState] = useState({ key: "", liked: false });
@@ -58,9 +59,7 @@ function PublicProfilePage() {
     (async () => {
       setLoading(true);
       const { data, error } = await supabase
-        .from("user_profiles")
-        .select("*")
-        .eq("id", id)
+        .rpc("directory_profiles", { _id: id })
         .maybeSingle();
       
       if (cancel) return;
@@ -72,12 +71,9 @@ function PublicProfilePage() {
       setLoading(false);
     })();
     return () => { cancel = true; };
-  }, [id]);
+  }, [id, session?.user.id]);
 
-  const isOwner = useMemo(
-    () => !!(session?.user && profile && profile.user_id === session.user.id),
-    [session, profile]
-  );
+  const isOwner = !!profile?.is_owner;
 
   const share = async () => {
     const url = window.location.href;
@@ -201,11 +197,6 @@ function PublicProfilePage() {
                     <MapPin className="h-4 w-4 text-primary" /> {profile.city}
                   </span>
                 )}
-                {profile.type === 'field' && profile.address && (
-                  <span className="flex items-center gap-1">
-                    <Building2 className="h-4 w-4 text-primary" /> {profile.address}
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -246,14 +237,13 @@ function PublicProfilePage() {
                   <>
                     <DetailItem label="Posição" value={profile.position || "Não informada"} icon={Trophy} />
                     <DetailItem label="Nível" value={profile.level || "Iniciante"} icon={Award} />
-                    <DetailItem label="Idade" value={profile.age ? `${profile.age} anos` : "—"} icon={Calendar} />
                     <DetailItem label="Pé Preferido" value={profile.preferred_foot || "—"} icon={Trophy} />
                   </>
                 )}
                 {profile.type === 'team' && (
                   <>
                     <DetailItem label="Nível" value={profile.level || "Amador"} icon={Award} />
-                    <DetailItem label="Fundado em" value={profile.founded || "—"} icon={Calendar} />
+                    <DetailItem label="Fundado em" value={profile.founded ? String(profile.founded) : "—"} icon={Calendar} />
                     <DetailItem label="Campo Preferido" value={profile.preferred_field || "Visitante"} icon={MapPin} />
                   </>
                 )}

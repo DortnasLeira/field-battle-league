@@ -1172,6 +1172,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      directory_profiles: {
+        Args: { _id?: string; _type?: Database["public"]["Enums"]["profile_type"] };
+        Returns: (Pick<Tables<"user_profiles">, "id" | "type" | "name" | "nickname" | "bio" | "city" |
+          "avatar" | "color" | "frame" | "position" | "level" | "founded" | "capacity" | "field_type" |
+          "field_types" | "price_per_hour" | "preferred_foot" | "preferred_field" | "photo_url" |
+          "cover_url"> & { gallery_urls: string[] | null; is_owner: boolean })[];
+      };
+      directory_venues: {
+        Args: { _id?: string };
+        Returns: (Pick<Tables<"venues">, "id" | "name" | "city" | "address" | "phone" | "bio" |
+          "photo_url" | "amenities" | "latitude" | "longitude"> & {
+          profile_photo_url: string | null; cover_url: string | null; gallery_urls: string[] | null; is_owner: boolean;
+        })[];
+      };
+      directory_referee_avatar: { Args: { _referee: string }; Returns: { avatar: string | null }[] };
+      directory_player_teams: { Args: { _profile: string }; Returns: { team_id: string }[] };
+      directory_team_roster: { Args: { _team: string }; Returns: { id: string; name: string; position: string | null }[] };
       create_league: { Args: { _name: string; _region: string; _season: string; _starts_on: string }; Returns: string }
       enter_league: { Args: { _league: string; _team: string }; Returns: undefined }
       decide_league_entry: { Args: { _league: string; _team: string; _approve: boolean }; Returns: undefined }

@@ -28,11 +28,14 @@ export const Route = createFileRoute("/perfil")({
 
 function PerfilPage() {
   const children = useChildMatches();
+  return children.length ? <Outlet /> : <OwnProfilePage />;
+}
+
+function OwnProfilePage() {
   const { editar } = Route.useSearch();
   const { profileError, refreshProfiles } = useAuth();
   const access = useProtectedAccess("auth", { redirectBack: "/perfil" });
   if (access.status === "loading") return <RouteLoadingSkeleton label="Carregando perfil" />;
-  if (children.length) return <Outlet />;
 
   const { activeProfile } = access;
   if (!activeProfile) {
