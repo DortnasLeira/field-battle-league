@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   MapPin,
   Phone,
-  Plus,
   Edit,
   Share2,
   Lock,
@@ -22,21 +21,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { frameClass, type UserProfile } from "@/lib/auth";
+import { frameClass, useAuth, type UserProfile } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { computeFieldAchievements, type FieldStats } from "@/lib/fieldAchievements";
 import { toast } from "sonner";
 
-type Venue = {
-  id: string;
-  name: string;
-  city: string | null;
-  address: string | null;
-  phone: string | null;
-  bio: string | null;
-  photo_url: string | null;
-  verified?: boolean | null;
-};
+import type { Tables } from "@/integrations/supabase/types";
+import { ProfileEditor } from "@/components/ProfileEditor";
+import { VenueProfileEditor } from "@/components/VenueProfileEditor";
+
+type Venue = Tables<"venues"> & { verified?: boolean | null };
 type SubField = {
   id: string;
   name: string;
@@ -56,7 +50,16 @@ const TYPE_LABEL: Record<string, string> = {
   salao: "Salão",
 };
 
-export function FieldDashboard({ profile }: { profile: UserProfile }) {
+export function FieldDashboard({ profile, startEditing }: { profile: UserProfile; startEditing: boolean }) {
+  const { updateProfile } = useAuth();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLElement>(null);
+  const [editing, setEditing] = useState(startEditing);
+
+  useEffect(() => {
+    if (startEditing) setEditing(true);
+  }, [startEditing]);
+
   const [venue, setVenue] = useState<Venue | null>(null);
   const [subFields, setSubFields] = useState<SubField[]>([]);
   const [bookingsTotal, setBookingsTotal] = useState(0);
@@ -69,12 +72,12 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
     let cancel = false;
     (async () => {
       const { data: vs } = await supabase
-        .from("venues" as never)
+        .from("venues")
         .select("*")
         .eq("owner_user_id", profile.user_id)
         .order("created_at")
         .limit(1);
-      const v = (vs as Venue[] | null)?.[0] ?? null;
+      const v = vs?.[0] ?? null;
       if (cancel) return;
       setVenue(v);
       if (v) {
@@ -144,8 +147,18 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
   const unlocked = achievements.filter((a) => a.unlocked).length;
   const total = achievements.length;
 
+  useEffect(() => {
+    if (editing) editor.current?.focus();
+  }, [editing]);
+
+  const closeEditor = () => {
+    setEditing(false);
+    editButton.current?.focus();
+  };
+
   const share = async () => {
-    const url = window.location.href;
+    if (!venue) return;
+    const url = new URL("/complexo/" + encodeURIComponent(venue.id), window.location.origin).href;
     if (navigator.share) {
       try {
         await navigator.share({ title: `${venue?.name ?? profile.name} — PeladaPro`, url });
@@ -153,8 +166,12 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
         /* */
       }
     } else {
-      await navigator.clipboard.writeText(url);
-      toast.success("Link copiado.");
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copiado.");
+      } catch {
+        toast.error("Não foi possível copiar o link.");
+      }
     }
   };
 
@@ -215,18 +232,18 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
         </div>
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-end">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={share}>
+            <Button variant="outline" size="sm" onClick={share} disabled={!venue}>
               <Share2 className="mr-1 h-4 w-4" /> Compartilhar
             </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/complexo/editar">
-                <Settings className="mr-1 h-4 w-4" /> Editar complexo
-              </Link>
-            </Button>
-            <Button asChild size="sm" className="bg-gradient-primary text-primary-foreground">
-              <Link to="/painel">
-                <Plus className="mr-1 h-4 w-4" /> Adicionar campos
-              </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              ref={editButton}
+              aria-expanded={editing}
+              aria-controls="field-profile-editor"
+              onClick={() => editing ? closeEditor() : setEditing(true)}
+            >
+              <Settings className="mr-1 h-4 w-4" /> Editar perfil
             </Button>
           </div>
         </div>
@@ -236,6 +253,40 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
           </p>
         )}
       </Card>
+
+      {editing && (
+        <section ref={editor} id="field-profile-editor" tabIndex={-1} aria-labelledby="field-profile-editor-title" className="space-y-4">
+          {venue ? (
+            <VenueProfileEditor
+              venue={venue}
+              profileId={profile.id}
+              onSaved={(updated) => {
+                setVenue((current) => ({ ...current, ...updated }));
+              }}
+              onCancel={closeEditor}
+            />
+          ) : (
+            <Card className="space-y-3 p-5">
+              <h2 id="field-profile-editor-title" className="font-display text-xl uppercase tracking-wide">Editar perfil do estabelecimento</h2>
+              <p className="text-sm text-muted-foreground">
+                {loading ? "Carregando estabelecimento…" : "Abra o Painel para cadastrar seu complexo."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={closeEditor}>Fechar edição</Button>
+                {!loading && <Button asChild><Link to="/painel">Abrir Painel</Link></Button>}
+              </div>
+            </Card>
+          )}
+          {venue && <ProfileEditor
+            profile={profile}
+            mediaOnly
+            onSave={async (patch) => {
+              await updateProfile(profile.id, patch);
+              toast.success("Fotos atualizadas.");
+            }}
+          />}
+        </section>
+      )}
 
       {/* Stats */}
       <div className="grid gap-3 sm:grid-cols-4">
@@ -284,7 +335,7 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
 
       {/* Campos */}
       <Card className="border-border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               Campos do complexo
@@ -295,7 +346,7 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
           </div>
           <Button asChild variant="outline" size="sm">
             <Link to="/painel">
-              <Edit className="mr-1 h-4 w-4" /> Gerenciar
+              <Edit className="mr-1 h-4 w-4" /> Gerenciar campos
             </Link>
           </Button>
         </div>
@@ -307,11 +358,6 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
         ) : subFields.length === 0 ? (
           <div className="rounded-md border border-dashed border-border p-6 text-center">
             <p className="text-sm text-muted-foreground">Nenhum campo cadastrado ainda.</p>
-            <Button asChild className="mt-3 bg-gradient-primary text-primary-foreground">
-              <Link to="/painel">
-                <Plus className="mr-1 h-4 w-4" /> Adicionar campos
-              </Link>
-            </Button>
           </div>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -364,7 +410,7 @@ export function FieldDashboard({ profile }: { profile: UserProfile }) {
 
       {/* Conquistas */}
       <Card className="border-border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" />
             <h2 className="font-display text-xl uppercase tracking-wide">Conquistas</h2>

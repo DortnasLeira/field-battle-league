@@ -1,22 +1,17 @@
 import { LocalReservationList } from "@/components/LocalReservationList";
 import { availableOn } from "@/lib/refereeAvailability";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Award, Check, X, FileSignature, Trophy, Lock, CheckCircle2, Settings, Bell, Clock, Calendar } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Award, Check, X, Settings, Clock, Calendar } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { TeamBadge } from "@/components/TeamBadge";
-import { useStore } from "@/lib/store";
-import { useAuth, isBusinessAccount } from "@/lib/auth";
 import { useProtectedAccess } from "@/lib/useProtectedAccess";
 import { RouteLoadingSkeleton } from "@/components/RouteLoadingSkeleton";
-import { REFEREE_ACHIEVEMENTS } from "@/lib/refereeAchievements";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import type { Challenge } from "@/lib/mockData";
 
 type DbHire = {
   match_id: string | null;
@@ -56,29 +51,11 @@ function ArbitragemPage() {
     redirectBack: "/arbitragem",
     deniedMessage: "Esta área é exclusiva para árbitros.",
   });
-  const { activeProfile, accountType, profiles } = useAuth();
-  const { challenges, matches, referees, currentRefereeId } = useStore();
-
-  const isReferee =
-    isBusinessAccount(accountType) && profiles.some((p) => p.type === "referee");
-
-  // Demo: usa o árbitro mock vinculado à conta. Em produção, viria do perfil ativo.
-  const me =
-    referees.find((r) => r.name === (activeProfile?.name ?? "")) ??
-    referees.find((r) => r.id === currentRefereeId);
-  const myRefId = me?.id ?? currentRefereeId;
-
-  const myRequests = challenges.filter((c) => c.refereeRequest?.refereeId === myRefId);
-  const pending = myRequests.filter((c) => c.refereeRequest?.status === "pending");
-  const accepted = myRequests.filter((c) => c.refereeRequest?.status === "accepted");
-  const myMatches = matches.filter((m) => m.refereeId === myRefId);
-  const toSign = myMatches.filter((m) => !m.signedByReferee);
-
-  const { acceptRefereeRequest, declineRefereeRequest } = useStore.getState();
-
-  // ===== Pedidos reais (DB) + notificações em tempo real =====
-  const userId = access.status === "ready" && isReferee ? access.session?.user.id : undefined;
+  const userId = access.status === "ready" ? access.session.user.id : undefined;
   const [dbHires, setDbHires] = useState<DbHire[]>([]);
+  const [loadingHires, setLoadingHires] = useState(true);
+  const [hireError, setHireError] = useState(false);
+  const [updating, setUpdating] = useState<string | null>(null);
   const [avail, setAvail] = useState<RefereeAvail | null>(null);
 
   useEffect(() => {
@@ -101,18 +78,20 @@ function ArbitragemPage() {
     return () => { cancelled = true; };
   }, [userId]);
 
-  const loadHires = async () => {
+  const loadHires = useCallback(async () => {
     if (!userId) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("referee_hires")
       .select("*,matches!referee_hires_match_id_fkey(league_competition_id)")
       .eq("referee_id", userId)
       .order("created_at", { ascending: false })
       .limit(50);
-    setDbHires((data ?? []) as DbHire[]);
-  };
+    setHireError(!!error);
+    if (!error) setDbHires((data ?? []) as DbHire[]);
+    setLoadingHires(false);
+  }, [userId]);
 
-  useEffect(() => { loadHires(); }, [userId]);
+  useEffect(() => { void loadHires(); }, [loadHires]);
 
   useEffect(() => {
     if (!userId) return;
@@ -150,25 +129,27 @@ function ArbitragemPage() {
   }, [userId, avail?.available_days?.join(","), avail?.available_times?.join(",")]);
 
   const updateHire = async (id: string, status: "confirmed" | "cancelled") => {
-    const { error } = await supabase.from("referee_hires").update({ status }).eq("id", id);
-    if (error) return toast.error("Falha ao atualizar pedido.", { description: error.message });
-    toast.success(status === "confirmed" ? "Pedido aceito." : "Pedido recusado.");
-    loadHires();
+    if (!userId || updating) return;
+    setUpdating(id);
+    try {
+      const { error } = await supabase.from("referee_hires").update({ status })
+        .eq("id", id).eq("referee_id", userId).eq("status", "pending").is("match_id", null).select("id").single();
+      if (error) {
+        toast.error("Falha ao atualizar pedido.", { description: error.message });
+        return;
+      }
+      toast.success(status === "confirmed" ? "Pedido aceito." : "Pedido recusado.");
+      await loadHires();
+    } finally {
+      setUpdating(null);
+    }
   };
 
-  if (access.status === "loading") {
-    return <RouteLoadingSkeleton label="Carregando arbitragem" />;
-  }
+  if (access.status !== "ready") return <RouteLoadingSkeleton label="Carregando arbitragem" />;
 
-  // O guard global já redireciona quem não é árbitro. Este fallback evita flash de conteúdo.
-  if (!isReferee) {
-    return (
-      <Card className="border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
-        Esta área é exclusiva para árbitros.
-      </Card>
-    );
-  }
-  const dbPending = dbHires.filter((h) => h.status === "pending");
+  const dbPending = dbHires.filter((hire) => hire.status === "pending");
+  const confirmed = dbHires.filter((hire) => hire.status === "confirmed");
+  const cancelled = dbHires.filter((hire) => hire.status === "cancelled");
 
   const isCompatible = (h: DbHire) => {
     const days = avail?.available_days ?? [];
@@ -179,7 +160,7 @@ function ArbitragemPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl uppercase tracking-wide sm:text-4xl flex items-center gap-3">
             <Award className="h-8 w-8 text-referee" /> Arbitragem
@@ -188,32 +169,18 @@ function ArbitragemPage() {
             Pedidos de contratação, jogos confirmados e súmulas para assinar.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-2 rounded-md border border-referee/30 bg-referee/5 px-3 py-2 sm:flex">
-            <Bell className="h-4 w-4 text-referee animate-pulse" />
-            <div className="leading-tight">
-              <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Tempo real</div>
-              <div className="text-xs font-semibold text-referee">Notificações ativas</div>
-            </div>
-          </div>
-          {me && (
-            <div className="hidden items-center gap-2 rounded-md border border-referee/30 bg-referee/5 px-3 py-2 sm:flex">
-              <span className="text-lg">{me.avatar}</span>
-              <div className="leading-tight">
-                <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Atuando como</div>
-                <div className="text-sm font-semibold text-referee">{me.name}</div>
-              </div>
-            </div>
-          )}
-          <Button asChild variant="outline" size="sm" className="border-referee/40 text-referee hover:bg-referee/10">
-            <Link to="/arbitragem/editar"><Settings className="mr-1 h-4 w-4" /> Editar perfil</Link>
-          </Button>
-        </div>
+        <Button asChild variant="outline" size="sm" className="border-referee/40 text-referee hover:bg-referee/10">
+          <Link to="/perfil" search={{ editar: true }}><Settings className="mr-1 h-4 w-4" /> Configurar perfil</Link>
+        </Button>
       </div>
 
       <LocalReservationList role="referee" id={userId} />
-      <Section
-        title="Solicitações recebidas (tempo real)"
+      {hireError && <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
+        <p role="alert">Não foi possível carregar as solicitações.</p>
+        <Button variant="outline" onClick={() => void loadHires()}>Tentar novamente</Button>
+      </Card>}
+      {loadingHires ? <p role="status">Carregando solicitações…</p> : !hireError && <Section
+        title="Solicitações recebidas"
         count={dbPending.length}
         empty="Nenhuma solicitação direta no momento."
       >
@@ -223,111 +190,40 @@ function ArbitragemPage() {
               key={h.id}
               hire={h}
               compatible={isCompatible(h)}
+              updating={updating !== null}
               onAccept={() => updateHire(h.id, "confirmed")}
               onDecline={() => updateHire(h.id, "cancelled")}
             />
           ))}
         </div>
-      </Section>
+      </Section>}
 
-
-      <Section title="Partidas com arbitragem confirmada"
-        count={dbHires.filter((hire) => hire.match_id && hire.status === "confirmed").length}
-        empty="Nenhuma partida compartilhada confirmada.">
+      <Section title="Arbitragens confirmadas" count={confirmed.length} empty="Nenhuma arbitragem confirmada.">
         <div className="grid gap-3 md:grid-cols-2">
-          {dbHires.filter((hire) => hire.match_id && hire.status === "confirmed").map((hire) => (
+          {confirmed.map((hire) => (
             <Card key={hire.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <p>{hire.requester_name} · {new Date(hire.hire_date + "T12:00:00").toLocaleDateString("pt-BR")} · {hire.hire_time}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button asChild variant="outline" size="sm"><Link to="/partida/$id" params={{ id: hire.match_id! }}>Abrir partida</Link></Button>
+              <div>
+                <p className="font-semibold">{hire.requester_name ?? "Solicitante"}</p>
+                <p className="text-sm text-muted-foreground">{formatHireDate(hire)} · Confirmada</p>
+              </div>
+              {hire.match_id && <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm"><Link to="/partida/$id" params={{ id: hire.match_id }}>Abrir partida</Link></Button>
                 {hire.matches?.league_competition_id && <Button asChild size="sm">
-                  <Link to="/sumula/$matchId" params={{ matchId: hire.match_id! }}>Abrir súmula</Link>
+                  <Link to="/sumula/$matchId" params={{ matchId: hire.match_id }}>Abrir súmula</Link>
                 </Button>}
-              </div>
+              </div>}
             </Card>
           ))}
         </div>
       </Section>
-
-      <Section title="Pedidos pendentes" count={pending.length} empty="Nenhum pedido novo. Você está livre.">
+      {cancelled.length > 0 && <Section title="Arbitragens canceladas" count={cancelled.length} empty="">
         <div className="grid gap-3 md:grid-cols-2">
-          {pending.map((c) => (
-            <RequestCard
-              key={c.id}
-              challenge={c}
-              onAccept={() => { acceptRefereeRequest(c.id); toast.success("Pedido aceito. Súmula gerada."); }}
-              onDecline={() => { declineRefereeRequest(c.id); toast("Pedido recusado."); }}
-            />
-          ))}
+          {cancelled.map((hire) => <Card key={hire.id} className="p-4">
+            <p className="font-semibold">{hire.requester_name ?? "Solicitante"}</p>
+            <p className="text-sm text-muted-foreground">{formatHireDate(hire)} · Cancelada</p>
+          </Card>)}
         </div>
-      </Section>
-
-      <Section title="Jogos confirmados" count={accepted.length} empty="Nenhum jogo agendado.">
-        <div className="grid gap-3 md:grid-cols-2">
-          {accepted.map((c) => (
-            <ConfirmedCard key={c.id} challenge={c} />
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Súmulas para assinar" count={toSign.length} empty="Tudo em dia. Nenhuma súmula pendente.">
-        <div className="grid gap-3 md:grid-cols-2">
-          {toSign.map((m) => (
-            <Card key={m.id} className="border-referee/30 bg-referee/5 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <TeamBadge teamId={m.homeId} size="sm" />
-                  <span className="font-mono text-xs">vs</span>
-                  <TeamBadge teamId={m.awayId} size="sm" />
-                </div>
-                <Badge variant="outline" className="border-warning/40 text-warning">Aguarda súmula</Badge>
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {new Date(m.date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
-              </p>
-              <Button asChild className="mt-3 w-full bg-gradient-referee text-referee-foreground shadow-glow-referee">
-                <Link to="/sumula/$matchId" params={{ matchId: m.id }}>
-                  <FileSignature className="mr-1.5 h-4 w-4" /> Lançar placar e assinar
-                </Link>
-              </Button>
-            </Card>
-          ))}
-        </div>
-      </Section>
-
-      <Card className="border-border bg-card p-6">
-        <div>
-          <h2 className="font-display text-xl uppercase tracking-wide flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-referee" /> Conquistas de árbitro
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            {REFEREE_ACHIEVEMENTS.filter((a) => a.unlocked).length} de {REFEREE_ACHIEVEMENTS.length} desbloqueadas
-          </p>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {REFEREE_ACHIEVEMENTS.map((a) => (
-            <div
-              key={a.id}
-              className={cn(
-                "flex items-start gap-3 rounded-lg border p-3 transition",
-                a.unlocked ? "border-referee/40 bg-referee/5" : "border-dashed border-border bg-surface/40 opacity-70",
-              )}
-            >
-              <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl", a.unlocked ? "bg-referee/15" : "bg-muted")}>
-                {a.unlocked ? a.emoji : <Lock className="h-4 w-4 text-muted-foreground" />}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1 text-sm font-semibold">
-                  {a.title}
-                  {a.unlocked && <CheckCircle2 className="h-3.5 w-3.5 text-referee" />}
-                </div>
-                <div className="text-[11px] text-muted-foreground">{a.description}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
+      </Section>}
     </div>
   );
 }
@@ -348,78 +244,20 @@ function Section({ title, count, empty, children }: { title: string; count: numb
   );
 }
 
-function RequestCard({ challenge, onAccept, onDecline }: { challenge: Challenge; onAccept: () => void; onDecline: () => void }) {
-  const { fields } = useStore();
-  const field = fields.find((f) => f.id === challenge.fieldId);
-  const req = challenge.refereeRequest!;
-  return (
-    <Card className="border-border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <TeamBadge teamId={challenge.fromTeamId} size="sm" />
-          <span className="font-mono text-xs text-muted-foreground">vs</span>
-          <TeamBadge teamId={challenge.toTeamId} size="sm" />
-        </div>
-        <Badge variant="outline" className="border-referee/40 text-referee">R$ {req.pricePerGame}</Badge>
-      </div>
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded border border-border bg-surface p-2">
-          <div className="font-mono text-[9px] uppercase text-muted-foreground">Quando</div>
-          <div>{new Date(challenge.date).toLocaleDateString("pt-BR")} · {challenge.time}</div>
-        </div>
-        <div className="rounded border border-border bg-surface p-2">
-          <div className="font-mono text-[9px] uppercase text-muted-foreground">Local</div>
-          <div className="truncate">{field?.name ?? "—"}</div>
-        </div>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
-          <X className="mr-1 h-4 w-4" /> Recusar
-        </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
-          <Check className="mr-1 h-4 w-4" /> Aceitar
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-function ConfirmedCard({ challenge }: { challenge: Challenge }) {
-  const { fields } = useStore();
-  const field = fields.find((f) => f.id === challenge.fieldId);
-  const req = challenge.refereeRequest!;
-  return (
-    <Card className="border-success/30 bg-success/5 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <TeamBadge teamId={challenge.fromTeamId} size="sm" />
-          <span className="font-mono text-xs text-muted-foreground">vs</span>
-          <TeamBadge teamId={challenge.toTeamId} size="sm" />
-        </div>
-        <Badge variant="outline" className="border-success/40 text-success">Confirmado</Badge>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {new Date(challenge.date).toLocaleDateString("pt-BR")} · {challenge.time} · {field?.name}
-      </p>
-      {req.matchId && (
-        <Button asChild size="sm" variant="outline" className="mt-3 w-full border-referee/40 text-referee hover:bg-referee/10">
-          <Link to="/sumula/$matchId" params={{ matchId: req.matchId }}>
-            <FileSignature className="mr-1.5 h-4 w-4" /> Abrir súmula
-          </Link>
-        </Button>
-      )}
-    </Card>
-  );
+function formatHireDate(hire: DbHire) {
+  return new Date(hire.hire_date + "T12:00:00").toLocaleDateString("pt-BR") + " · " + hire.hire_time;
 }
 
 function DbHireCard({
   hire,
   compatible,
+  updating,
   onAccept,
   onDecline,
 }: {
   hire: DbHire;
   compatible: boolean;
+  updating: boolean;
   onAccept: () => void;
   onDecline: () => void;
 }) {
@@ -455,10 +293,10 @@ function DbHireCard({
       {hire.match_id ? <Button asChild size="sm" className="mt-3">
         <Link to="/partida/$id" params={{ id: hire.match_id }}>Abrir partida</Link>
       </Button> : <div className="mt-3 flex gap-2">
-        <Button variant="outline" size="sm" className="flex-1" onClick={onDecline}>
+        <Button variant="outline" size="sm" className="flex-1" disabled={updating} onClick={onDecline}>
           <X className="mr-1 h-4 w-4" /> Recusar
         </Button>
-        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" onClick={onAccept}>
+        <Button size="sm" className="flex-1 bg-gradient-referee text-referee-foreground shadow-glow-referee" disabled={updating} onClick={onAccept}>
           <Check className="mr-1 h-4 w-4" /> Aceitar
         </Button>
       </div>}

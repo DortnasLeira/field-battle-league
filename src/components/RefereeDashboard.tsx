@@ -1,296 +1,93 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import {
-  Award,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  DollarSign,
-  Flag as Whistle,
-  Lock,
-  MapPin,
-  Pencil,
-  Star,
-  Trophy,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Award, Calendar, MapPin, Pencil, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { ProfileEditor } from "@/components/ProfileEditor";
+import { RefereeProfileEditor } from "@/components/RefereeProfileEditor";
 import type { UserProfile } from "@/lib/auth";
-import { frameClass } from "@/lib/auth";
-import { REFEREE_ACHIEVEMENTS } from "@/lib/refereeAchievements";
-import { REFEREE_TIER_INFO, referees as mockReferees, type RefereeTier } from "@/lib/mockData";
-import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { toast } from "sonner";
 
-export function RefereeDashboard({ profile }: { profile: UserProfile }) {
-  // Sobreposição com dados de referência (mock) caso o perfil ainda não tenha
-  // dados business completos persistidos.
-  const fallback = mockReferees[0];
-  const matched = mockReferees.find(
-    (r) => r.name.toLowerCase() === profile.name.toLowerCase(),
-  );
-  const ref = matched ?? fallback;
+const tierLabel = { bronze: "Bronze", silver: "Prata", gold: "Ouro" };
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-  const tier: RefereeTier = ref.tier;
-  const tierInfo = REFEREE_TIER_INFO[tier];
+export function RefereeDashboard({ profile, startEditing }: { profile: UserProfile; startEditing: boolean }) {
+  const { updateProfile } = useAuth();
+  const [referee, setReferee] = useState<Tables<"referees"> | null>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [editor, setEditor] = useState<"professional" | "media" | null>(startEditing ? "professional" : null);
 
-  const achievements = REFEREE_ACHIEVEMENTS;
-  const unlocked = achievements.filter((a) => a.unlocked).length;
-  const total = achievements.length;
-  const pct = Math.round((unlocked / Math.max(1, total)) * 100);
+  useEffect(() => {
+    if (startEditing) setEditor("professional");
+  }, [startEditing]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void supabase.from("referees").select("*").eq("referee_id", profile.user_id)
+      .abortSignal(controller.signal).maybeSingle().then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        setFailed(!!error);
+        if (!error) setReferee(data);
+      });
+    return () => controller.abort();
+  }, [profile.user_id, retry]);
+
+  const city = referee?.city ?? profile.city;
+  const certifications = referee?.certifications ?? [];
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <Card className="relative overflow-hidden border-referee/40 bg-card p-6 shadow-glow-referee">
-        <div className="absolute inset-0 bg-gradient-referee opacity-10" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div
-            className={cn(
-              "flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-referee/15 text-5xl",
-              frameClass(profile.frame),
-            )}
-            style={{ color: profile.color }}
-          >
-            {profile.avatar ?? "🟨"}
+    <div className="space-y-4">
+      <Card className="overflow-hidden border-border bg-card">
+        {profile.cover_url && <img alt="" src={profile.cover_url} className="h-36 w-full object-cover sm:h-52" />}
+        <div className="flex flex-wrap items-center gap-4 p-5 sm:p-6">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-referee/15 text-3xl text-referee">
+            {profile.photo_url ? <img alt="" src={profile.photo_url} className="h-full w-full object-cover" /> : <Award className="h-9 w-9" />}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <Whistle className="h-4 w-4 text-referee" />
-              <span className="font-mono text-[10px] uppercase tracking-widest text-referee">
-                Árbitro · Business
-              </span>
-            </div>
-            <h1 className="font-display text-3xl uppercase tracking-wide sm:text-4xl">
-              {profile.name}
-            </h1>
-            {profile.nickname && (
-              <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-                "{profile.nickname}"
-              </p>
-            )}
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-              {profile.city && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3 w-3" />
-                  {profile.city}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 text-referee">
-                <Star className="h-3 w-3 fill-current" />
-                {ref.score.toFixed(1)}
-                <span className="text-muted-foreground">
-                  ({ref.reviews} avaliações)
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <DollarSign className="h-3 w-3" />R$ {ref.pricePerGame}/jogo
-              </span>
-              <span>{ref.experienceYears} anos de experiência</span>
-            </div>
+          <div className="min-w-0 grow">
+            <p className="text-xs font-semibold uppercase tracking-wide text-referee">Árbitro</p>
+            <h1 className="break-words text-2xl sm:text-4xl">{referee?.display_name ?? profile.name}</h1>
+            {city && <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{city}</p>}
+            {referee && <p className="mt-1 text-sm text-muted-foreground">
+              {tierLabel[referee.tier]} · {referee.experience_years} anos de experiência · {referee.price_per_game > 0 ? currency.format(referee.price_per_game) + " por jogo" : "Preço a combinar"}
+            </p>}
           </div>
-          <Button
-            asChild
-            className="bg-referee text-referee-foreground hover:bg-referee/90"
-          >
-            <Link to="/perfil/editar">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setEditor(editor === "professional" ? null : "professional")} aria-expanded={editor === "professional"} className="bg-referee text-referee-foreground hover:bg-referee/90">
               <Pencil className="mr-1.5 h-4 w-4" /> Editar perfil
-            </Link>
-          </Button>
-        </div>
-      </Card>
-
-      {/* Tier card destacado + stats business */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card
-          className={cn(
-            "relative overflow-hidden border-2 p-5 lg:col-span-1",
-            tierInfo.tokenClass,
-          )}
-        >
-          <div className="absolute inset-0 bg-gradient-referee opacity-5" />
-          <div className="relative">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5" />
-              <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                Categoria atual
-              </span>
-            </div>
-            <div className="mt-2 font-display text-3xl uppercase tracking-wide">
-              {tierInfo.label}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {tierInfo.description}
-            </p>
-
-            <div className="mt-4 grid grid-cols-3 gap-1.5">
-              {(["Bronze", "Prata", "Ouro"] as const).map((t) => {
-                const info = REFEREE_TIER_INFO[t];
-                const active = tier === t;
-                return (
-                  <div
-                    key={t}
-                    className={cn(
-                      "rounded-md border px-2 py-1.5 text-center font-mono text-[10px] uppercase tracking-wider",
-                      active
-                        ? info.tokenClass + " bg-card/60 font-semibold"
-                        : "border-border opacity-50",
-                    )}
-                  >
-                    {info.label}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </Card>
-
-        <Card className="border-border bg-card p-5 lg:col-span-2">
-          <h2 className="font-display text-lg uppercase tracking-wide">
-            Sobre
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {profile.bio || ref.bio}
-          </p>
-
-          <div className="mt-4">
-            <h3 className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Certificações
-            </h3>
-            {ref.certifications.length === 0 ? (
-              <p className="mt-1 text-xs text-muted-foreground">
-                Nenhuma certificação registrada.
-              </p>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {ref.certifications.map((c) => (
-                  <Badge
-                    key={c}
-                    variant="outline"
-                    className="border-referee/50 text-referee"
-                  >
-                    <Award className="mr-1 h-3 w-3" />
-                    {c}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      {/* Disponibilidade */}
-      <Card className="border-border bg-card p-5">
-        <h2 className="font-display text-lg uppercase tracking-wide">
-          Disponibilidade
-        </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              <Calendar className="mr-0.5 inline h-3 w-3" /> Datas
-            </div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {ref.availableDays.length === 0 ? (
-                <span className="text-xs text-muted-foreground">
-                  Nenhuma data cadastrada.
-                </span>
-              ) : (
-                ref.availableDays.map((d) => (
-                  <Badge
-                    key={d}
-                    variant="outline"
-                    className="border-border text-xs"
-                  >
-                    {new Date(d).toLocaleDateString("pt-BR", {
-                      day: "2-digit",
-                      month: "short",
-                    })}
-                  </Badge>
-                ))
-              )}
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              <Clock className="mr-0.5 inline h-3 w-3" /> Horários
-            </div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {ref.availableTimes.length === 0 ? (
-                <span className="text-xs text-muted-foreground">
-                  Nenhum horário cadastrado.
-                </span>
-              ) : (
-                ref.availableTimes.map((t) => (
-                  <Badge
-                    key={t}
-                    variant="outline"
-                    className="border-border text-xs"
-                  >
-                    {t}
-                  </Badge>
-                ))
-              )}
-            </div>
+            </Button>
+            <Button asChild variant="outline"><Link to="/arbitragem"><Calendar className="mr-1.5 h-4 w-4" /> Arbitragem</Link></Button>
           </div>
         </div>
       </Card>
 
-      {/* Conquistas */}
-      <Card className="border-border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-referee" />
-            <h2 className="font-display text-xl uppercase tracking-wide">
-              Conquistas
-            </h2>
-          </div>
-          <span className="font-mono text-xs text-muted-foreground">
-            {unlocked}/{total} desbloqueadas
-          </span>
-        </div>
+      {failed ? <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
+        <p role="alert">Não foi possível carregar os dados de arbitragem.</p>
+        <Button variant="outline" onClick={() => setRetry((attempt) => attempt + 1)}>Tentar novamente</Button>
+      </Card> : editor === "professional" && (referee === undefined
+        ? <p role="status">Carregando dados profissionais…</p>
+        : <RefereeProfileEditor profile={profile} referee={referee} onSaved={(saved) => { setReferee(saved); setEditor(null); }} onCancel={() => setEditor(null)} />)}
 
-        <div className="mb-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono uppercase tracking-wider text-muted-foreground">
-              Progresso geral
-            </span>
-            <span className="font-mono text-referee">{pct}%</span>
+      {!editor && <Card className="space-y-3 p-5">
+        <h2 className="text-xl">Dados profissionais</h2>
+        {referee ? <>
+          <p className="text-sm font-semibold text-referee">{referee.active ? "Disponível para novos pedidos" : "Indisponível para novos pedidos"}</p>
+          <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{referee.bio || "Nenhuma descrição adicionada."}</p>
+          <div className="flex flex-wrap gap-2">
+            {certifications.map((name) => <span key={name} className="break-all rounded-md bg-referee/10 px-2 py-1 text-xs text-referee">{name}</span>)}
           </div>
-          <Progress value={pct} className="h-2" />
-        </div>
+          {referee.reviews_count > 0 && <p className="flex items-center gap-2 text-sm"><Star className="h-4 w-4 text-referee" /> {referee.score.toFixed(1)} · {referee.reviews_count} avaliações</p>}
+        </> : !failed && <p className="text-sm text-muted-foreground">{referee === undefined ? "Carregando dados profissionais…" : "Complete seus dados para receber solicitações."}</p>}
+        <Button variant="outline" onClick={() => setEditor("media")}>Editar fotos</Button>
+      </Card>}
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {achievements.map((a) => (
-            <div
-              key={a.id}
-              className={cn(
-                "flex items-start gap-3 rounded-lg border p-3 transition",
-                a.unlocked
-                  ? "border-referee/40 bg-referee/5"
-                  : "border-border bg-surface opacity-80",
-              )}
-            >
-              <div
-                className={cn(
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-xl",
-                  a.unlocked ? "bg-referee/15" : "bg-muted",
-                )}
-              >
-                {a.unlocked ? a.emoji : <Lock className="h-4 w-4 text-muted-foreground" />}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-sm font-semibold">
-                  {a.title}
-                  {a.unlocked && (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-referee" />
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">{a.description}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {editor === "media" && <ProfileEditor mediaOnly profile={profile} onCancel={() => setEditor(null)} onSave={async (patch) => {
+        await updateProfile(profile.id, patch);
+        toast.success("Fotos atualizadas.");
+        setEditor(null);
+      }} />}
     </div>
   );
 }

@@ -85,7 +85,7 @@ function RootComponent() {
 function AppShell() {
   useRouteGuard();
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="app-backdrop min-h-screen text-foreground">
       <PaymentTestModeBanner />
       <Header />
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">

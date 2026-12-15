@@ -72,7 +72,7 @@ function RefereeProfilePage() {
           const tierLabel = DB_TIER_TO_LABEL[r.tier as string] ?? "Bronze";
           setReferee({
             id: r.referee_id,
-            name: prof?.name || r.display_name,
+            name: r.display_name || prof?.name || "Árbitro",
             avatar: prof?.avatar || "🟨",
             city: r.city || prof?.city || "",
             pricePerGame: Number(r.price_per_game) || 0,

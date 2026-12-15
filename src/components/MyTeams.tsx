@@ -30,7 +30,10 @@ export function MyTeams({ userId, showEmpty }: { userId: string; showEmpty: bool
     <h2 className="font-display text-xl">Meus times</h2>
     {failed ? <p role="alert">Falha ao carregar os times.</p> :
       links === null ? <p>Carregando times…</p> :
-      links.length === 0 ? <p className="text-muted-foreground">Sua conta ainda não está no elenco ou na gestão de um time.</p> :
+      links.length === 0 ? <div className="space-y-3">
+        <p className="text-muted-foreground">Sua conta ainda não está no elenco ou na gestão de um time.</p>
+        <Button asChild variant="outline"><Link to="/buscar">Buscar times</Link></Button>
+      </div> :
       <div className="flex flex-wrap gap-2">
         {links.map((team) => <Button asChild key={team.id} variant="outline" className="h-auto whitespace-normal text-left">
           <Link to="/time/$id" params={{ id: team.id }}>{team.name} · {team.role}</Link>
