@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
 import { computeVenueSlotPrice, parsePricingRules } from "@/lib/pricing";
+import { validatePaymentReturnUrl } from "@/lib/paymentReturnUrl";
 
 export const createBookingCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -19,6 +20,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const returnUrl = validatePaymentReturnUrl(data.returnUrl, "/checkout/return", import.meta.env.DEV);
 
     const { data: sub, error } = await supabase
       .from("sub_fields")
@@ -74,7 +76,7 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
         }],
         mode: "payment",
         ui_mode: "embedded_page",
-        return_url: data.returnUrl,
+        return_url: returnUrl,
         // The database hold covers the 30-minute checkout window.
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // mínimo aceito pelo Stripe
         metadata: {

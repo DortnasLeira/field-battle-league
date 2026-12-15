@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
+import { validatePaymentReturnUrl } from "@/lib/paymentReturnUrl";
 
 export const createCheckoutSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -16,6 +17,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const { userId, supabase } = context;
+    const returnUrl = validatePaymentReturnUrl(data.returnUrl, "/checkout/return", import.meta.env.DEV);
 
     const { data: ownerCheck } = await supabase
       .from("team_members")
@@ -38,7 +40,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       line_items: [{ price: stripePrice.id, quantity: 1 }],
       mode: "subscription",
       ui_mode: "embedded_page",
-      return_url: data.returnUrl,
+      return_url: returnUrl,
       ...(email && { customer_email: email }),
       subscription_data: {
         trial_period_days: 30,
@@ -55,6 +57,9 @@ export const createPortalSession = createServerFn({ method: "POST" })
   .inputValidator((data: { returnUrl?: string; environment: StripeEnv }) => data)
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const returnUrl = data.returnUrl === undefined
+      ? undefined
+      : validatePaymentReturnUrl(data.returnUrl, "/pro", import.meta.env.DEV);
 
     const { data: sub } = await supabase
       .from("subscriptions")
@@ -69,7 +74,7 @@ export const createPortalSession = createServerFn({ method: "POST" })
     const stripe = createStripeClient(data.environment);
     const portal = await stripe.billingPortal.sessions.create({
       customer: sub.stripe_customer_id,
-      ...(data.returnUrl && { return_url: data.returnUrl }),
+      ...(returnUrl && { return_url: returnUrl }),
     });
     return portal.url;
   });
