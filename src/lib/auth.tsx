@@ -168,7 +168,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
     setProfiles([]);
     setActiveId(null);
     setAccountTypeState(null);
@@ -222,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (id: string, patch: Partial<UserProfile>) => {
       const { gallery_urls, ...fields } = patch;
       const payload = { ...fields, ...(gallery_urls !== undefined ? { gallery: gallery_urls } : {}) };
-      const { error } = await supabase.from("user_profiles").update(payload as never).eq("id", id);
+      const { error } = await supabase.from("user_profiles").update(payload as never).eq("id", id).select("id").single();
       if (error) throw new Error(error.message);
       await refreshProfiles();
     },

@@ -63,36 +63,37 @@
   --radius: 0.75rem;
 
   /* Graphite base */
-  --nav: #17263a;
-  --primary-ink: #ff9b73;
-  --nav-caption: #efbf8c;
-  --background: #101925;
-  --foreground: #fff;
+  --nav: #25272b;
+  --primary-ink: #ffae7a;
+  --nav-caption: #ffc49d;
+  --background: #191a1d;
+  --gradient-canvas: radial-gradient(ellipse at 86% 6%, #42444a 0%, transparent 56%), linear-gradient(152deg, #33353a 0%, #232529 57%, #191a1d 100%);
+  --foreground: #f7f7f9;
 
-  --surface: #172538;
-  --surface-elevated: #20334b;
+  --surface: #303237;
+  --surface-elevated: #393c42;
 
-  --card: #172538;
-  --card-foreground: #fff;
+  --card: #27292d;
+  --card-foreground: #f7f7f9;
 
-  --popover: #172538;
-  --popover-foreground: #fff;
+  --popover: #303237;
+  --popover-foreground: #f7f7f9;
 
   /* Amber primary - ESPN energy */
-  --primary: #c04218;
-  --primary-foreground: #fff;
+  --primary: #ffa16a;
+  --primary-foreground: #25150c;
 
-  --secondary: #23354d;
+  --secondary: #383b41;
   --secondary-foreground: oklch(0.97 0.005 250);
 
-  --muted: #1d2d43;
-  --muted-foreground: #bebcbe;
+  --muted: #34363b;
+  --muted-foreground: #c4c6ce;
 
-  --accent: #9b3315;
+  --accent: #474047;
   --accent-foreground: #fff;
 
-  --destructive: oklch(0.62 0.24 25);
-  --destructive-foreground: #101010;
+  --destructive: #ff8591;
+  --destructive-foreground: #2e0e15;
 
   --success: oklch(0.7 0.18 150);
   --success-foreground: oklch(0.15 0.01 250);
@@ -100,9 +101,9 @@
   --warning: oklch(0.82 0.16 85);
   --warning-foreground: oklch(0.15 0.01 250);
 
-  --border: #344861;
-  --input: #637893;
-  --ring: #d9822b;
+  --border: #50535b;
+  --input: #777b86;
+  --ring: #ffaf7c;
 
   --chart-1: oklch(0.78 0.18 60);
   --chart-2: oklch(0.65 0.22 35);
@@ -120,14 +121,14 @@
   --sidebar-ring: oklch(0.78 0.18 60);
 
   /* Referee — neon gold accent to distinguish from players/teams */
-  --referee: #d9822b;
-  --referee-foreground: #121212;
+  --referee: #f3c676;
+  --referee-foreground: #251b0b;
   --tier-bronze: oklch(0.65 0.13 50);
   --tier-silver: oklch(0.82 0.02 250);
   --tier-gold: oklch(0.88 0.18 95);
 
-  --gradient-primary: linear-gradient(#c04218,#c04218);
-  --gradient-referee: linear-gradient(#d9822b,#d9822b);
+  --gradient-primary: linear-gradient(145deg, #ffb27b, #ff915b);
+  --gradient-referee: linear-gradient(145deg, #f9d391, #eab45a);
   --gradient-surface: linear-gradient(180deg,var(--surface),var(--background));
   --gradient-hero: radial-gradient(ellipse at top, oklch(0.78 0.18 60 / 0.18), transparent 60%),
                    radial-gradient(ellipse at bottom right, oklch(0.65 0.22 35 / 0.12), transparent 60%);
@@ -236,27 +237,28 @@ select option[selected] {
 
 :root[data-theme="claro"] {
   color-scheme: light;
-  --nav: #1b2e4a;
+  --nav: #292b30;
   --primary-ink: #a93815;
-  --nav-caption: #f5c68f;
-  --background: #f7f6f2;
-  --foreground: #1b2e4a;
+  --nav-caption: #ffc49d;
+  --background: #e4e5e8;
+  --gradient-canvas: radial-gradient(ellipse at 86% 4%, #fafafa 0%, transparent 55%), linear-gradient(152deg, #f5f5f6 0%, #e5e6ea 58%, #d8dade 100%);
+  --foreground: #22242a;
   --card: #fff;
-  --surface: #efede6;
-  --surface-elevated: #e9e6dd;
-  --card-foreground: #1b2e4a;
+  --surface: #f0f0f3;
+  --surface-elevated: #e6e7eb;
+  --card-foreground: #22242a;
   --popover: #fff;
-  --popover-foreground: #1b2e4a;
+  --popover-foreground: #22242a;
   --primary: #c04218;
   --primary-foreground: #fff;
   --accent: #9b3315;
   --accent-foreground: #fff;
-  --secondary: #e3ebe2;
+  --secondary: #e3e4e9;
   --secondary-foreground: var(--foreground);
-  --muted: #e8ede6;
-  --muted-foreground: #49576a;
-  --input: #8a8274;
-  --border: #d6d1c7;
+  --muted: #e8e9ed;
+  --muted-foreground: #53565f;
+  --input: #777b85;
+  --border: #cbced5;
   --ring: #a63a18;
   --success: #227047;
   --success-foreground: white;
@@ -277,7 +279,7 @@ select option[selected] {
   --sidebar-primary-foreground: white;
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --gradient-primary: linear-gradient(#c04218,#c04218);
+  --gradient-primary: linear-gradient(145deg, #b4421b, #9d3516);
   --gradient-referee: linear-gradient(#855015,#855015);
   --gradient-surface: linear-gradient(180deg,#fff,var(--surface));
 }
@@ -521,3 +523,9 @@ select option[selected] {
 
 .brand-page-heading {display:flex;align-items:center;flex-wrap:wrap;gap:.85rem;padding-block:.5rem 1rem;border-bottom:1px solid var(--border)}
 .brand-page-heading > svg {width:2.6rem;height:2.6rem;padding:.55rem;border-radius:.75rem;background:var(--primary);color:var(--primary-foreground)}
+
+.app-backdrop {
+  background-color: var(--background);
+  background-image: var(--gradient-canvas);
+  background-attachment: fixed;
+}

@@ -1,18 +1,20 @@
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, type CSSProperties } from "react";
-import { Trophy, MapPin, Swords, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Settings, Search, Award, BarChart3, Building2, LayoutDashboard } from "lucide-react";
+import { Trophy, MapPin, Swords, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Search, Award, BarChart3, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { useAuth, isBusinessAccount, PROFILE_TYPE_LABEL, PROFILE_TYPE_EMOJI, frameClass } from "@/lib/auth";
+import { useAuth, isBusinessAccount, PROFILE_TYPE_LABEL, PROFILE_TYPE_EMOJI, ALLOWED_PROFILE_TYPES, frameClass } from "@/lib/auth";
 import { toast } from "sonner";
 
 // Não logado: apenas Buscar e Campos
@@ -154,148 +156,116 @@ function HeaderNavigation({ links, activeIndex, compact = false }: {
 }
 
 function ProfileSwitcher() {
-  const { session, profiles, activeProfile, accountType, setActive, signOut } = useAuth();
+  const { session, profiles, activeProfile, accountType, profilesLoaded, profileError, refreshProfiles, setActive, signOut } = useAuth();
   const navigate = useNavigate();
 
   if (!session) {
     return (
-      <Button size="sm" className="bg-gradient-primary text-primary-foreground" onClick={() => navigate({ to: "/auth" })}>
-        <LogIn className="mr-1 h-4 w-4" /> Entrar
+      <Button asChild size="sm" className="bg-gradient-primary text-primary-foreground">
+        <Link to="/auth"><LogIn className="mr-1 h-4 w-4" /> Entrar</Link>
       </Button>
     );
   }
 
+  if (profileError) {
+    return <Button size="sm" variant="outline" onClick={() => void refreshProfiles()}>Recarregar perfis</Button>;
+  }
+
+  if (!profilesLoaded) return null;
   if (!activeProfile) {
     return (
-      <Button size="sm" variant="outline" onClick={() => navigate({ to: "/onboarding" })}>
-        <Plus className="mr-1 h-4 w-4" /> Criar perfil
+      <Button asChild size="sm" variant="outline">
+        <Link to="/onboarding"><Plus className="mr-1 h-4 w-4" /> Criar perfil</Link>
       </Button>
     );
   }
 
-  const isBusiness = isBusinessAccount(accountType);
-  const hasFieldProfile = profiles.some((p) => p.type === "field");
-  const hasRefereeProfile = profiles.some((p) => p.type === "referee");
-
-  const profileButton = (
-    <button
-      className="flex items-center gap-2 rounded-md border border-border bg-surface text-foreground px-2.5 py-1.5 transition hover:border-primary/40"
-      title={isBusiness ? "Abrir menu" : "Trocar perfil"}
-    >
-      <div
-        className={cn("flex h-8 w-8 items-center justify-center rounded-md text-lg", frameClass(activeProfile.frame))}
-        style={{ background: activeProfile.color + "22", color: activeProfile.color }}
-      >
-        {activeProfile.avatar ?? PROFILE_TYPE_EMOJI[activeProfile.type]}
-      </div>
-      <div className="hidden min-w-0 max-w-44 text-left leading-tight sm:block">
-        <div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-          {PROFILE_TYPE_LABEL[activeProfile.type]}
-        </div>
-        <div className="line-clamp-2 break-words text-xs font-semibold" title={activeProfile.nickname || activeProfile.name}>{activeProfile.nickname || activeProfile.name}</div>
-      </div>
-      <ChevronsUpDown className="ml-1 h-3.5 w-3.5 text-muted-foreground" />
-    </button>
+  const isSportist = !isBusinessAccount(accountType) && (activeProfile.type === "player" || activeProfile.type === "team");
+  const canAddProfile = isSportist && ALLOWED_PROFILE_TYPES.sportist.some(
+    (type) => !profiles.some((profile) => profile.type === type),
   );
+  const name = activeProfile.nickname || activeProfile.name;
 
   return (
-    <div className="flex items-center gap-1">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>{profileButton}</DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          {isBusiness ? (
-            <>
-              <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {activeProfile.nickname || activeProfile.name}
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => navigate({ to: "/perfil" })}>
-                <User className="mr-2 h-4 w-4" /> Meu perfil
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-foreground transition hover:border-primary/40"
+          title="Menu do perfil" aria-label={`Menu do perfil ${name}`}>
+          <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-lg", frameClass(activeProfile.frame))}
+            style={{ background: activeProfile.color + "22", color: activeProfile.color }}>
+            {activeProfile.photo_url
+              ? <img alt="" src={activeProfile.photo_url} className="h-full w-full object-cover" />
+              : activeProfile.avatar ?? PROFILE_TYPE_EMOJI[activeProfile.type]}
+          </span>
+          <span className="hidden min-w-0 max-w-44 text-left leading-tight sm:block">
+            <span className="block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{PROFILE_TYPE_LABEL[activeProfile.type]}</span>
+            <span className="line-clamp-2 break-words text-xs font-semibold">{name}</span>
+          </span>
+          <ChevronsUpDown className="ml-1 h-3.5 w-3.5 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1.5rem)]">
+        <DropdownMenuLabel className="break-words text-xs text-muted-foreground">{name}</DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link to="/perfil"><User className="mr-2 h-4 w-4" /> Meu perfil</Link>
+        </DropdownMenuItem>
+        {activeProfile.type === "field" && (
+          <DropdownMenuItem asChild>
+            <Link to="/painel"><LayoutDashboard className="mr-2 h-4 w-4" /> Painel</Link>
+          </DropdownMenuItem>
+        )}
+        {activeProfile.type === "referee" && (
+          <DropdownMenuItem asChild>
+            <Link to="/arbitragem"><Award className="mr-2 h-4 w-4" /> Arbitragem</Link>
+          </DropdownMenuItem>
+        )}
+        {isSportist && (profiles.length > 1 || canAddProfile) && (
+          <>
+            <DropdownMenuSeparator />
+            {profiles.length > 1 && (
+              <>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Trocar perfil</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={activeProfile.id} onValueChange={async (id) => {
+                  if (id === activeProfile.id) return;
+                  try {
+                    await setActive(id);
+                    await navigate({ to: "/perfil", search: {} });
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Não foi possível trocar de perfil.");
+                  }
+                }}>
+                  {profiles.map((profile) => (
+                    <DropdownMenuRadioItem key={profile.id} value={profile.id} className="gap-2">
+                      <span aria-hidden="true">{PROFILE_TYPE_EMOJI[profile.type]}</span>
+                      <div className="min-w-0 break-words">
+                        <div className="font-semibold">{profile.nickname || profile.name}</div>
+                        <div className="text-xs text-muted-foreground">{PROFILE_TYPE_LABEL[profile.type]}</div>
+                      </div>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>
+            )}
+            {canAddProfile && (
+              <DropdownMenuItem asChild>
+                <Link to="/onboarding"><Plus className="mr-2 h-4 w-4" /> Adicionar tipo de perfil</Link>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate({ to: "/painel" })}>
-                <LayoutDashboard className="mr-2 h-4 w-4" /> Painel
-              </DropdownMenuItem>
-              {hasFieldProfile && (
-                <DropdownMenuItem onClick={() => navigate({ to: "/painel" })}>
-                  <Building2 className="mr-2 h-4 w-4" /> Gerenciar Campos
-                </DropdownMenuItem>
-              )}
-              {hasRefereeProfile && (
-                <DropdownMenuItem onClick={() => navigate({ to: "/arbitragem" })}>
-                  <Award className="mr-2 h-4 w-4" /> Arbitragem
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => navigate({ to: "/perfil/editar" })}>
-                <Settings className="mr-2 h-4 w-4" /> Editar perfil
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={async () => {
-                  await signOut();
-                  toast.success("Sessão encerrada.");
-                  navigate({ to: "/auth" });
-                }}
-                className="text-destructive focus:text-destructive"
-              >
-                <LogOut className="mr-2 h-4 w-4" /> Sair
-              </DropdownMenuItem>
-            </>
-          ) : (
-            <>
-              <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {activeProfile.nickname || activeProfile.name}
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => navigate({ to: "/perfil" })}>
-                <User className="mr-2 h-4 w-4" /> Meu perfil
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate({ to: "/perfil/editar" })}>
-                <Settings className="mr-2 h-4 w-4" /> Editar perfil
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                Trocar perfil
-              </DropdownMenuLabel>
-              {profiles.map((p) => (
-                <DropdownMenuItem
-                  key={p.id}
-                  onClick={async () => {
-                    try {
-                    await setActive(p.id);
-                    toast.success(`Perfil ${PROFILE_TYPE_LABEL[p.type]} ativado.`);
-                    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível trocar de perfil."); }
-                  }}
-                  className="gap-3"
-                >
-                  <div
-                    className={cn("flex h-8 w-8 items-center justify-center rounded-md text-base", frameClass(p.frame))}
-                    style={{ background: p.color + "22", color: p.color }}
-                  >
-                    {p.avatar ?? PROFILE_TYPE_EMOJI[p.type]}
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-sm font-semibold">{p.nickname || p.name}</div>
-                    <div className="font-mono text-[9px] uppercase text-muted-foreground">{PROFILE_TYPE_LABEL[p.type]}</div>
-                  </div>
-                  {p.id === activeProfile.id && <span className="text-[10px] text-primary">●</span>}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuItem onClick={() => navigate({ to: "/onboarding" })}>
-                <Plus className="mr-2 h-4 w-4" /> Adicionar tipo de perfil
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={async () => {
-                  await signOut();
-                  toast.success("Sessão encerrada.");
-                  navigate({ to: "/auth" });
-                }}
-                className="text-destructive focus:text-destructive"
-              >
-                <LogOut className="mr-2 h-4 w-4" /> Sair
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+            )}
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={async () => {
+          try {
+            await signOut();
+            await navigate({ to: "/auth", search: {}, replace: true });
+            toast.success("Sessão encerrada.");
+          } catch {
+            toast.error("Não foi possível encerrar a sessão. Tente novamente.");
+          }
+        }} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
+          <LogOut className="mr-2 h-4 w-4" /> Sair
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/lib/auth";
+import type { UserProfile } from "@/lib/auth";
 import { useProtectedAccess } from "@/lib/useProtectedAccess";
 import { RouteLoadingSkeleton } from "@/components/RouteLoadingSkeleton";
 import type { PricingRule } from "@/lib/pricing";
@@ -126,61 +126,86 @@ function OwnerPanel() {
     redirectBack: "/painel",
     deniedMessage: "Esta área é exclusiva para complexos esportivos (contas Campo).",
   });
-  const { session, activeProfile } = useAuth();
+  if (access.status !== "ready") return <RouteLoadingSkeleton label="Carregando painel" />;
+  const ownerId = access.session.user.id;
+  return <OwnerFields key={ownerId} ownerId={ownerId} activeProfile={access.activeProfile} />;
+}
+
+function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfile: UserProfile | null }) {
   const navigate = useNavigate();
 
   const [venue, setVenue] = useState<Venue | null>(null);
   const [subFields, setSubFields] = useState<SubField[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loadingData, setLoadingData] = useState(true);
-  const [activeTab, setActiveTab] = useState<string>("");
-  const ready = access.status === "ready";
+  const [activeTab, setActiveTab] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!session?.user || !ready) {
+  const load = useCallback(async (preferredId?: string) => {
+    setLoadError(false);
+    const { data: venues, error: venueError } = await supabase
+      .from("venues" as never)
+      .select("*")
+      .eq("owner_user_id", ownerId)
+      .order("created_at")
+      .limit(1);
+    if (venueError) {
+      setLoadError(true);
       setLoadingData(false);
       return;
     }
-    setLoadingData(true);
-    let { data: venues } = await supabase
-      .from("venues" as never)
-      .select("*")
-      .eq("owner_user_id", session.user.id)
-      .order("created_at")
-      .limit(1);
     let v = (venues as Venue[] | null)?.[0] ?? null;
 
     if (!v && activeProfile?.type === "field") {
       const { data: created, error } = await supabase
         .from("venues" as never)
         .insert({
-          owner_user_id: session.user.id,
+          owner_user_id: ownerId,
           name: activeProfile.name,
           city: activeProfile.city ?? null,
         } as never)
         .select()
         .single();
-      if (!error && created) v = created as Venue;
+      if (error) {
+        setLoadError(true);
+        setLoadingData(false);
+        return;
+      }
+      v = created as Venue;
     }
 
     setVenue(v);
     if (v) {
-      const { data: sfs } = await supabase
+      const { data: sfs, error: fieldsError } = await supabase
         .from("sub_fields" as never)
         .select("*")
         .eq("venue_id", v.id)
         .order("created_at");
+      if (fieldsError) {
+        setLoadError(true);
+        setLoadingData(false);
+        return;
+      }
       const list = (sfs as SubField[] | null) ?? [];
       setSubFields(list);
-      if (list.length && !activeTab) setActiveTab(list[0].id);
+      setActiveTab((current) => {
+        const requested = preferredId ?? current;
+        return list.some((field) => field.id === requested) ? requested : list[0]?.id ?? "";
+      });
 
       const ids = list.map((s) => s.id);
       if (ids.length) {
-        const { data: bks } = await supabase
+        const { data: bks, error: bookingsError } = await supabase
           .from("bookings" as never)
           .select("*")
           .in("sub_field_id", ids)
           .order("scheduled_at", { ascending: false });
+        if (bookingsError) {
+          setLoadError(true);
+          setLoadingData(false);
+          return;
+        }
         setBookings((bks as Booking[] | null) ?? []);
       } else {
         setBookings([]);
@@ -190,37 +215,40 @@ function OwnerPanel() {
       setBookings([]);
     }
     setLoadingData(false);
-  }, [session, activeProfile, ready, activeTab]);
+  }, [ownerId, activeProfile]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const addSubField = async () => {
-    if (!venue) {
-      toast.error("Estabelecimento não encontrado. Complete o onboarding.");
-      return;
+    if (!venue || adding) return;
+    setAdding(true);
+    try {
+      const names = new Set(subFields.map((field) => field.name));
+      let number = subFields.length + 1;
+      while (names.has(`Campo ${number}`)) number += 1;
+      const { data, error } = await supabase
+        .from("sub_fields")
+        .insert({
+          venue_id: venue.id,
+          name: `Campo ${number}`,
+          field_type: "society",
+          price_per_hour: 0,
+          available_days: [],
+          available_times: [],
+        })
+        .select("id")
+        .single();
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      await load(data.id);
+    } finally {
+      setAdding(false);
     }
-    const { error } = await supabase
-      .from("sub_fields" as never)
-      .insert({
-        venue_id: venue.id,
-        name: `Campo ${subFields.length + 1}`,
-        field_type: "society",
-        price_per_hour: 0,
-        available_days: [],
-        available_times: [],
-      } as never);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    await load();
   };
-
-  if (access.status === "loading") {
-    return <RouteLoadingSkeleton label="Carregando painel" />;
-  }
 
   if (loadingData) {
     return (
@@ -241,20 +269,27 @@ function OwnerPanel() {
             Perfil Business
           </span>
         </div>
-        <div className="mt-1 flex items-center justify-between gap-4">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-display text-3xl uppercase tracking-wider sm:text-4xl">
             Painel do <span className="text-gradient-primary">Proprietário</span>
           </h1>
-          <Button onClick={addSubField} className="bg-gradient-primary text-primary-foreground">
-            <Plus className="mr-1 h-4 w-4" /> Adicionar Campo
-          </Button>
+          {venue && subFields.length > 0 && !loadError && (
+            <Button onClick={addSubField} disabled={adding} className="bg-gradient-primary text-primary-foreground">
+              <Plus className="mr-1 h-4 w-4" /> Adicionar Campo
+            </Button>
+          )}
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           Controle preços, horários disponíveis e reservas recebidas em cada um dos seus campos.
         </p>
       </header>
 
-      {!venue ? (
+      {loadError ? (
+        <Card className="space-y-3 p-6 text-center">
+          <p>Não foi possível carregar o painel.</p>
+          <Button variant="outline" onClick={() => void load()}>Tentar novamente</Button>
+        </Card>
+      ) : !venue ? (
         <Card className="space-y-3 p-8 text-center">
           <Building2 className="mx-auto h-8 w-8 text-muted-foreground" />
           <h2 className="font-display text-xl uppercase">Nenhum complexo ainda</h2>
@@ -271,7 +306,7 @@ function OwnerPanel() {
           <p className="text-sm text-muted-foreground">
             Adicione campos físicos no seu complexo para começar.
           </p>
-          <Button onClick={addSubField} className="bg-gradient-primary text-primary-foreground">
+          <Button onClick={addSubField} disabled={adding} className="bg-gradient-primary text-primary-foreground">
             <Plus className="mr-1 h-4 w-4" /> Adicionar campo
           </Button>
         </Card>
@@ -282,10 +317,10 @@ function OwnerPanel() {
               <TabsTrigger
                 key={sf.id}
                 value={sf.id}
-                className="border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                className="max-w-full whitespace-normal text-left border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
               >
-                <span className="font-semibold">{sf.name}</span>
-                <span className="ml-2 text-[10px] font-mono">
+                <span className="min-w-0 break-words font-semibold">{sf.name}</span>
+                <span className="ml-2 shrink-0 text-[10px] font-mono">
                   {TYPE_LABEL[sf.field_type]}
                 </span>
               </TabsTrigger>
@@ -296,7 +331,7 @@ function OwnerPanel() {
             <TabsContent key={sf.id} value={sf.id} className="mt-4">
               <SubFieldPanel
                 sf={sf}
-                ownerId={session?.user?.id ?? ""}
+                ownerId={ownerId}
                 bookings={bookings.filter((b) => b.sub_field_id === sf.id)}
                 onChanged={load}
               />
@@ -372,11 +407,15 @@ function FieldManagementTab({
   );
 
   const save = async () => {
+    if (!local.name.trim() || !Number.isFinite(local.price_per_hour) || local.price_per_hour < 0) {
+      toast.error("Informe um nome e um preço por hora válido.");
+      return;
+    }
     setSaving(true);
     try {
       // Montamos o objeto de atualização
       const updateData: any = {
-        name: local.name,
+        name: local.name.trim(),
         field_type: local.field_type,
         photo_url: local.photo_url,
         active: local.active,
@@ -394,7 +433,9 @@ function FieldManagementTab({
       const { error } = await supabase
         .from("sub_fields")
         .update(updateData)
-        .eq("id", local.id);
+        .eq("id", local.id)
+        .select("id")
+        .single();
 
       if (error) {
         console.error("Erro ao salvar campo:", error);
@@ -408,7 +449,9 @@ function FieldManagementTab({
           const { error: retryError } = await supabase
             .from("sub_fields")
             .update(updateData)
-            .eq("id", local.id);
+            .eq("id", local.id)
+            .select("id")
+            .single();
             
           if (retryError) throw retryError;
         } else {
@@ -431,7 +474,7 @@ function FieldManagementTab({
   const remove = async () => {
     if (!confirm(`Remover o campo "${local.name}"?`)) return;
     setRemoving(true);
-    const { error } = await supabase.from("sub_fields" as never).delete().eq("id", local.id);
+    const { error } = await supabase.from("sub_fields" as never).delete().eq("id", local.id).select("id").single();
     if (error) toast.error(error.message);
     else {
       toast.success("Campo removido.");
@@ -547,7 +590,11 @@ function FieldManagementTab({
                 <Label className="text-xs">Padrão de Início</Label>
                 <Select
                   value={local.time_offset ?? ":00"}
-                  onValueChange={(v) => setLocal((s) => ({ ...s, time_offset: v }))}
+                  onValueChange={(offset) => setLocal((field) => ({
+                    ...field,
+                    time_offset: offset,
+                    available_times: field.available_times.map((time) => time.slice(0, 2) + offset),
+                  }))}
                 >
                   <SelectTrigger className="h-8 text-sm">
                     <SelectValue />
@@ -593,6 +640,7 @@ function FieldManagementTab({
                 <button
                   key={d.id}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => toggleArray("available_days", d.id)}
                   className={`rounded-md border px-2.5 py-1 text-xs font-mono uppercase transition ${
                     on
@@ -636,6 +684,7 @@ function FieldManagementTab({
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => toggleArray("available_times", t)}
                   className={`rounded-md border px-1.5 py-1 text-[11px] font-mono transition ${
                     on
@@ -695,7 +744,10 @@ function BookingsList({
     const { error } = await supabase
       .from("bookings" as never)
       .update({ status: newStatus } as never)
-      .eq("id", bookingId);
+      .eq("id", bookingId)
+      .eq("status", "pending")
+      .select("id")
+      .single();
     if (error) toast.error(error.message);
     else {
       toast.success("Status atualizado.");
