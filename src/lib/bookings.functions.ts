@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
 import { computeVenueSlotPrice, parsePricingRules } from "@/lib/pricing";
 import { validatePaymentReturnUrl } from "@/lib/paymentReturnUrl";
+import { canBookAsSportist, canBookForTeam } from "@/lib/bookingAccess";
 
 export const createBookingCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -21,6 +22,29 @@ export const createBookingCheckout = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const returnUrl = validatePaymentReturnUrl(data.returnUrl, "/checkout/return", import.meta.env.DEV);
+
+    const { data: sportistProfiles, error: profileError } = await supabase
+      .from("user_profiles")
+      .select("type")
+      .eq("user_id", userId)
+      .in("type", ["player", "team"]);
+    if (profileError) throw new Error("Não foi possível validar seu perfil para reservar.");
+    if (!canBookAsSportist((sportistProfiles ?? []).map((profile) => profile.type))) {
+      throw new Error("Ative uma conta Esportista com perfil de jogador ou time para reservar.");
+    }
+
+    if (data.teamId) {
+      const { data: membership, error: membershipError } = await supabase
+        .from("team_members")
+        .select("id")
+        .eq("team_id", data.teamId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (membershipError) throw new Error("Não foi possível validar o time selecionado.");
+      if (!canBookForTeam(data.teamId, !!membership)) {
+        throw new Error("Você não pertence ao time selecionado.");
+      }
+    }
 
     const { data: sub, error } = await supabase
       .from("sub_fields")
@@ -136,11 +160,15 @@ export const confirmBookingFromSession = createServerFn({ method: "POST" })
     if (!current) return { ok: false, message: "Reserva não localizada." };
     if (current.status === "confirmed") return { ok: true, bookingId };
 
-    const { data: updated, error } = await supabase
+    // Only the trusted server may turn a paid hold into a confirmed booking.
+    // The Stripe payment, session owner and booking owner were verified above.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: updated, error } = await supabaseAdmin
       .from("bookings")
       .update({ status: "confirmed", message: "Reserva paga via Stripe" })
       .eq("id", bookingId)
       .eq("requester_user_id", userId)
+      .eq("status", "pending")
       .select("id")
       .single();
     if (error) return { ok: false, message: error.message };
