@@ -62,19 +62,16 @@ function RefereeProfilePage() {
           .select("*")
           .eq("referee_id", id)
           .maybeSingle();
-        if (r && !cancelled) {
+        if (r && !cancelled && (r.active || session?.user.id === r.referee_id)) {
           const { data: prof } = await supabase
-            .from("user_profiles")
-            .select("avatar, name, city, nickname")
-            .eq("user_id", id)
-            .eq("type", "referee")
+            .rpc("directory_referee_avatar", { _referee: id })
             .maybeSingle();
           const tierLabel = DB_TIER_TO_LABEL[r.tier as string] ?? "Bronze";
           setReferee({
             id: r.referee_id,
-            name: r.display_name || prof?.name || "Árbitro",
+            name: r.display_name || "Árbitro",
             avatar: prof?.avatar || "🟨",
-            city: r.city || prof?.city || "",
+            city: r.city || "",
             pricePerGame: Number(r.price_per_game) || 0,
             score: Number(r.score) || 0,
             reviews: r.reviews_count || 0,
@@ -101,7 +98,7 @@ function RefereeProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, session?.user.id]);
 
   useEffect(() => {
     if (referee) {

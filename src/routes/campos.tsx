@@ -109,25 +109,9 @@ function CamposPage() {
   const [checkout, setCheckout] = useState(false);
   const key = JSON.stringify([params.city, params.date, refresh]);
   useEffect(() => {
-    supabase
-      .from("venues")
-      .select("id,name,city,amenities,latitude,longitude")
-      .order("name")
-      .then(async ({ data, error }) => {
-        if (!error) {
-          setVenues(data ?? []);
-          return;
-        }
-        const { data: withAmenities } = await supabase
-          .from("venues")
-          .select("id,name,city,amenities")
-          .order("name");
-        if (withAmenities) {
-          setVenues(withAmenities);
-          return;
-        }
-        const { data: legacy } = await supabase.from("venues").select("id,name,city").order("name");
-        setVenues(legacy ?? []);
+    void supabase.rpc("directory_venues", {}).select("id,name,city,amenities,latitude,longitude")
+      .order("name").then(({ data, error }) => {
+        if (!error) setVenues(data ?? []);
       });
     supabase
       .from("sub_fields")

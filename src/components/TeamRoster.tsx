@@ -8,11 +8,10 @@ export function TeamRoster({ teamId }: { teamId: string }) {
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    void supabase.from("team_roster").select("user_profiles(id,name,position)")
-      .eq("team_id", teamId).order("joined_at").abortSignal(controller.signal).then(({ data, error }) => {
+    void supabase.rpc("directory_team_roster", { _team: teamId }).abortSignal(controller.signal).then(({ data, error }) => {
         if (controller.signal.aborted) return;
         setError(!!error);
-        setPlayers(data?.flatMap(({ user_profiles }) => user_profiles ? [user_profiles] : []) ?? null);
+        setPlayers(data ?? null);
       });
     return () => controller.abort();
   }, [teamId]);

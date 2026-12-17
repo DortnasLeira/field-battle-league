@@ -7,7 +7,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
-import { frameClass, PROFILE_TYPE_EMOJI, type UserProfile } from "@/lib/auth";
+import { frameClass, PROFILE_TYPE_EMOJI } from "@/lib/auth";
+import type { Database } from "@/integrations/supabase/types";
 import { cn } from "@/lib/utils";
 import { LeaguePlayerStats } from "@/components/LeaguePlayerStats";
 
@@ -30,16 +31,10 @@ type MatchRow = {
   location: string | null;
 };
 
-type PlayerExtras = UserProfile & {
-  age?: number | null;
-  gender?: string | null;
-  preferred_foot?: string | null;
-  field_types?: string[] | null;
-  photo_url?: string | null;
-};
+type PublicProfile = Database["public"]["Functions"]["directory_profiles"]["Returns"][number];
 
-export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile: UserProfile; isVisitor?: boolean }) {
-  const p = profile as PlayerExtras;
+export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile: PublicProfile; isVisitor?: boolean }) {
+  const p = profile;
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [teamsById, setTeamsById] = useState<Record<string, TeamRow>>({});
@@ -48,11 +43,10 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
   useEffect(() => {
     let active = true;
     (async () => {
-      const [staff, roster] = await Promise.all([
-        supabase.from("team_members").select("team_id").eq("user_id", profile.user_id),
-        supabase.from("team_roster").select("team_id").eq("player_user_id", profile.user_id),
-      ]);
-      const teamIds = Array.from(new Set([...(staff.data ?? []), ...(roster.data ?? [])].map((entry) => entry.team_id)));
+      const { data: clubs } = isVisitor
+        ? { data: [] }
+        : await supabase.rpc("directory_player_teams", { _profile: profile.id });
+      const teamIds = (clubs ?? []).map((entry) => entry.team_id);
 
       let myTeams: TeamRow[] = [];
       let allTeamsMap: Record<string, TeamRow> = {};
@@ -94,7 +88,7 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
       setLoading(false);
     })();
     return () => { active = false; };
-  }, [profile.user_id]);
+  }, [profile.id, isVisitor]);
 
   const completed = useMemo(
     () => matches.filter((m) => m.status === "completed" && m.home_score != null && m.away_score != null),
@@ -172,9 +166,7 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
             <h1 className="font-display text-2xl uppercase tracking-wide sm:text-3xl">{profile.name}</h1>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              <InfoPill label="Idade" value={p.age ? `${p.age}` : "—"} />
               <InfoPill label="Cidade" value={profile.city || "—"} />
-              <InfoPill label="Gênero" value={p.gender || "—"} />
               <InfoPill label="Pé" value={p.preferred_foot || "—"} />
               <InfoPill label="Campos" value={p.field_types?.length ? p.field_types.join(", ") : "—"} />
             </div>

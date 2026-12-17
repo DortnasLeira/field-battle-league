@@ -10,7 +10,7 @@ import type { Tables } from "@/integrations/supabase/types";
 type Player = Pick<Tables<"user_profiles">, "id" | "name" | "city" | "position">;
 type Invitation = Pick<Tables<"team_invitations">, "id" | "team_id" | "player_user_id" | "status"> & {
   teams: { name: string } | null;
-  user_profiles: { name: string } | null;
+  player_profile_id: string;
 };
 const labels = { pending: "Pendente", accepted: "Aceito", declined: "Recusado", closed: "Encerrado" };
 
@@ -18,6 +18,7 @@ export function TeamInvitations({ userId, managedTeams, preselected }: {
   userId: string; managedTeams: { id: string; name: string }[]; preselected?: string;
 }) {
   const [rows, setRows] = useState<Invitation[] | null>(null);
+  const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
   const [team, setTeam] = useState("");
@@ -28,13 +29,22 @@ export function TeamInvitations({ userId, managedTeams, preselected }: {
   const canInvite = !!teamId;
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    const request = supabase.from("team_invitations").select("id,team_id,player_user_id,status,teams(name),user_profiles(name)")
+    const request = supabase.from("team_invitations").select("id,team_id,player_user_id,player_profile_id,status,teams(name)")
       .order("created_at", { ascending: false });
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (signal?.aborted) return;
     setFailed(!!error);
-    if (data) setRows(data);
-  }, []);
+    if (data) {
+      setRows(data);
+      const ids = [...new Set(data.filter((row) => row.player_user_id !== userId).map((row) => row.player_profile_id))];
+      if (!ids.length) { setPlayerNames({}); return; }
+      const names = supabase.rpc("directory_profiles", { _type: "player" }).select("id,name").in("id", ids);
+      const { data: profiles, error: nameError } = await (signal ? names.abortSignal(signal) : names);
+      if (signal?.aborted) return;
+      setPlayerNames(Object.fromEntries((profiles ?? []).map(({ id, name }) => [id, name])));
+      if (nameError) setFailed(true);
+    }
+  }, [userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,8 +55,8 @@ export function TeamInvitations({ userId, managedTeams, preselected }: {
   useEffect(() => {
     if (!preselected || !canInvite) return;
     const controller = new AbortController();
-    void supabase.from("user_profiles").select("id,name,city,position").eq("id", preselected).eq("type", "player")
-      .neq("user_id", userId).abortSignal(controller.signal).maybeSingle().then(({ data, error }) => {
+    void supabase.rpc("directory_profiles", { _id: preselected, _type: "player" })
+      .select("id,name,city,position").eq("is_owner", false).abortSignal(controller.signal).maybeSingle().then(({ data, error }) => {
         if (!controller.signal.aborted && !error) setSelected(data);
       });
     return () => controller.abort();
@@ -55,8 +65,8 @@ export function TeamInvitations({ userId, managedTeams, preselected }: {
   async function search() {
     setWorking(true);
     const name = query.trim().replace(/[\\%_]/g, (letter) => "\\" + letter);
-    const { data, error } = await supabase.from("user_profiles").select("id,name,city,position")
-      .eq("type", "player").neq("user_id", userId).ilike("name", "%" + name + "%").order("name").limit(15);
+    const { data, error } = await supabase.rpc("directory_profiles", { _type: "player" }).select("id,name,city,position")
+      .eq("is_owner", false).ilike("name", "%" + name + "%").order("name").limit(15);
     if (error) toast.error(error.message);
     else setPlayers(data);
     setWorking(false);
@@ -133,7 +143,7 @@ export function TeamInvitations({ userId, managedTeams, preselected }: {
       <h2 className="font-display text-lg">Convites enviados</h2>
       {sent?.length === 0 && <p className="text-sm text-muted-foreground">Seu time ainda não enviou convites.</p>}
       {sent?.map((row) => <Card key={row.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-        <span>{row.user_profiles?.name ?? "Jogador"} · {row.teams?.name ?? "Time"}</span><span>{labels[row.status]}</span>
+        <span>{playerNames[row.player_profile_id] ?? "Jogador"} · {row.teams?.name ?? "Time"}</span><span>{labels[row.status]}</span>
       </Card>)}
     </section>}
   </div>;

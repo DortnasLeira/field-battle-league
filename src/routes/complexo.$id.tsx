@@ -37,7 +37,7 @@ type Venue = {
   phone: string | null;
   bio: string | null;
   photo_url: string | null;
-  owner_user_id: string;
+  is_owner: boolean;
 };
 
 type OwnerProfile = {
@@ -82,36 +82,22 @@ function PublicVenueProfilePage() {
 
   const loadVenue = useCallback(async (signal?: { cancelled: boolean }) => {
     const { data: v } = await supabase
-      .from("venues")
-      .select("*")
-      .eq("id", id)
+      .rpc("directory_venues", { _id: id })
       .maybeSingle();
     if (signal?.cancelled) return;
-    const venue = (v as Venue | null) ?? null;
+    const venue = v ?? null;
     setVenue(venue);
 
     if (venue) {
-      const [{ data: sfs }, { data: op }] = await Promise.all([
-        supabase
-          .from("sub_fields")
-          .select("*")
-          .eq("venue_id", venue.id)
-          .eq("active", true)
-          .order("name"),
-        supabase
-          .from("user_profiles")
-          .select("photo_url,cover_url,gallery_urls:gallery")
-          .eq("user_id", venue.owner_user_id)
-          .eq("type", "field")
-          .maybeSingle(),
-      ]);
+      const { data: fields } = await supabase.from("sub_fields").select("*")
+        .eq("venue_id", venue.id).eq("active", true).order("name");
       if (!signal?.cancelled) {
-        setSubFields((sfs as SubField[] | null) ?? []);
-        setOwnerProfile((op as OwnerProfile | null) ?? null);
+        setSubFields((fields as SubField[] | null) ?? []);
+        setOwnerProfile({ photo_url: venue.profile_photo_url, cover_url: venue.cover_url, gallery_urls: venue.gallery_urls });
       }
     }
     setLoading(false);
-  }, [id]);
+  }, [id, session?.user.id]);
 
   useEffect(() => {
     const signal = { cancelled: false };
@@ -121,7 +107,7 @@ function PublicVenueProfilePage() {
 
   // If viewer is the owner and just saved their profile, sync from auth context
   useEffect(() => {
-    if (!venue || !session?.user || venue.owner_user_id !== session.user.id) return;
+    if (!session || !venue?.is_owner) return;
     if (!activeProfile || activeProfile.type !== "field") return;
     setOwnerProfile({
       photo_url: activeProfile.photo_url ?? null,
@@ -137,10 +123,7 @@ function PublicVenueProfilePage() {
     return () => window.removeEventListener("focus", onFocus);
   }, [loadVenue]);
 
-  const isOwner = useMemo(
-    () => !!(session?.user && venue && venue.owner_user_id === session.user.id),
-    [session, venue],
-  );
+  const isOwner = !!session && !!venue?.is_owner;
 
 
   const cheapest = useMemo(() => {

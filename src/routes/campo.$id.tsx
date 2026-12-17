@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useChildMatches, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -45,7 +45,7 @@ type SubField = {
 };
 type Venue = {
   id: string;
-  owner_user_id: string;
+  is_owner: boolean;
   name: string;
   city: string | null;
   address: string | null;
@@ -82,18 +82,15 @@ function FieldDetailsPage() {
       const field = (f as SubField | null) ?? null;
       setSf(field);
       if (field?.venue_id) {
-        const { data: v } = await supabase.from("venues" as never).select("id, owner_user_id, name, city, address, bio, photo_url").eq("id", field.venue_id).maybeSingle();
+        const { data: v } = await supabase.rpc("directory_venues", { _id: field.venue_id }).maybeSingle();
         if (!cancel) setVenue((v as Venue | null) ?? null);
       }
       setLoading(false);
     })();
     return () => { cancel = true; };
-  }, [id]);
+  }, [id, session?.user.id]);
 
-  const isOwner = useMemo(
-    () => !!(session?.user && venue && venue.owner_user_id === session.user.id),
-    [session, venue],
-  );
+  const isOwner = !!venue?.is_owner;
 
   if (loading) {
     return (
