@@ -3,6 +3,7 @@ import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { Trophy, MapPin, Swords, UserPlus, LogOut, ChevronsUpDown, Plus, LogIn, User, Search, Award, BarChart3, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMagneticScrub } from "@/lib/useMagneticScrub";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,11 +79,11 @@ export function Header() {
   const activeIndex = links.findIndex(({ to }) => pathname === to || pathname.startsWith(to + "/"));
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-nav text-white">
+    <header className="sticky top-0 z-40 border-b border-border bg-nav text-nav-foreground">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 sm:gap-4 px-3 sm:px-6">
         <Link to="/campos" className="flex items-center gap-2">
           <img className="h-12 w-12 shrink-0" src="/peladapro-shield.svg" alt="" />
-          <span className="flex flex-col text-white">
+          <span className="flex flex-col text-nav-foreground">
             <span className="text-base font-extrabold leading-none tracking-tight">PELADA<br />PRO</span>
             <span className="mt-1 text-[9px] font-semibold tracking-[.12em] text-nav-caption">FIELD BATTLE LEAGUE</span>
           </span>
@@ -105,6 +106,7 @@ function HeaderNavigation({ links, activeIndex, compact = false }: {
   compact?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const track = useMagneticScrub<HTMLDivElement>("menu");
   const activeRoute = links[activeIndex]?.to;
   const previousRoute = useRef(activeRoute);
 
@@ -136,15 +138,12 @@ function HeaderNavigation({ links, activeIndex, compact = false }: {
 
   return (
     <nav ref={nav} aria-label="Menu principal" className={compact
-      ? "header-nav header-nav--compact overflow-x-auto border-t border-white/20 xl:hidden"
+      ? "header-nav header-nav--compact overflow-x-auto border-t border-nav-caption/20 xl:hidden"
       : "header-nav ml-auto hidden min-w-0 max-w-3xl flex-1 xl:block"}>
-      <div className="header-nav-track" style={{
-        "--nav-count": links.length,
-        "--nav-index": Math.max(0, activeIndex),
-      } as CSSProperties}>
-        <span className="header-nav-indicator" aria-hidden="true" data-visible={activeIndex >= 0 || undefined} />
+      <div ref={track} className="header-nav-track magnetic-track" data-magnetic-menu style={{ "--nav-count": links.length } as CSSProperties}>
+        <span className="header-nav-indicator magnetic-thumb" aria-hidden="true" />
         {links.map(({ to, label, icon: Icon }, index) => (
-          <Link key={to} to={to} aria-label={label} aria-current={activeIndex === index ? "page" : undefined}
+          <Link key={to} to={to} draggable={false} aria-label={label} aria-current={activeIndex === index ? "page" : undefined}
             data-current={activeIndex === index || undefined} className="header-nav-link">
             <Icon aria-hidden="true" />
             <span aria-hidden="true" className="header-nav-label">{label}</span>

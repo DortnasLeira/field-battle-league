@@ -39,7 +39,7 @@ type MatchRow = {
 };
 
 function tier(r: number) {
-  if (r >= 1900) return { label: "Elite", tone: "bg-gradient-to-r from-primary to-primary/70 text-background" };
+  if (r >= 1900) return { label: "Elite", tone: "bg-gradient-to-r from-primary to-primary/70 text-primary-foreground" };
   if (r >= 1700) return { label: "Avançado", tone: "bg-primary/15 text-primary" };
   if (r >= 1500) return { label: "Intermediário", tone: "bg-secondary text-foreground" };
   if (r >= 1300) return { label: "Em ascensão", tone: "bg-muted text-foreground" };
@@ -158,7 +158,7 @@ function RankingPage() {
                         <span className="inline-flex items-center gap-1">
                           <Crown className={cn(
                             "h-4 w-4",
-                            r.position === 1 ? "text-yellow-400" : r.position === 2 ? "text-slate-300" : "text-amber-700",
+                            r.position === 1 ? "text-tier-gold" : r.position === 2 ? "text-tier-silver" : "text-tier-bronze",
                           )} />
                           {r.position}
                         </span>

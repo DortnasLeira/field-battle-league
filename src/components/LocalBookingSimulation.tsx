@@ -219,7 +219,7 @@ export function LocalBookingSimulation({
           </select>
         </label>
       )}
-      <div className="space-y-3 rounded-xl bg-nav p-4 text-white">
+      <div className="space-y-3 rounded-xl bg-nav p-4 text-nav-foreground">
         <label className="flex items-center gap-2 font-semibold">
           <input
             type="checkbox"

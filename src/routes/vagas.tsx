@@ -223,7 +223,7 @@ function VagasPage() {
       </Card>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-2 sm:w-auto sm:grid-cols-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:w-auto sm:grid-cols-4" aria-label="Seções de recrutamento">
           <TabsTrigger value="market" className="font-display uppercase tracking-wide">
             <Users className="mr-2 h-4 w-4" /> Mercado ({otherOpenings.length})
           </TabsTrigger>

@@ -174,7 +174,7 @@ function FieldEditPage() {
           </div>
           <div className="flex items-center justify-between rounded-md border border-border bg-surface px-4">
             <div className="flex items-center gap-2">
-              <Power className={cn("h-4 w-4", sf.active ? "text-emerald-500" : "text-amber-500")} />
+              <Power className={cn("h-4 w-4", sf.active ? "text-success" : "text-warning")} />
               <div>
                 <div className="text-sm font-semibold">{sf.active ? "Ativo" : "Inativo"}</div>
                 <div className="text-[11px] text-muted-foreground">

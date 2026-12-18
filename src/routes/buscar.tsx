@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { RefreshDataAction } from "@/components/RefreshDataAction";
 import { FiltersPanel } from "@/components/FiltersPanel";
 import type { Tables } from "@/integrations/supabase/types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -101,6 +102,11 @@ function BuscarPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<number>();
+  const refresh = () => {
+    setLoading(true);
+    setRetry((attempt) => attempt + 1);
+  };
   const [opponent, setOpponent] = useState<Team | null>(null);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -128,7 +134,14 @@ function BuscarPage() {
       setTeams(teams.data ?? []);
       setReferees(refs.data ?? []);
       setCanRecruit(!!staff.data?.length);
-      setLoadError(Boolean(players.error || teams.error || refs.error));
+      const failed = Boolean(players.error || teams.error || refs.error);
+      setLoadError(failed);
+      setUpdatedAt(failed ? undefined : Date.now());
+      setLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setLoadError(true);
+      setUpdatedAt(undefined);
       setLoading(false);
     });
     return () => { active = false; };
@@ -262,7 +275,7 @@ function BuscarPage() {
             />
           </div>
           <Tabs value={kind} onValueChange={(v) => setKind(v as Kind)}>
-            <TabsList className="grid grid-cols-2 sm:flex">
+            <TabsList className="grid grid-cols-2 sm:flex" aria-label="Tipos de cadastro">
               <TabsTrigger value="all">Tudo ({filteredPlayers.length + filteredTeams.length + filteredReferees.length})</TabsTrigger>
               <TabsTrigger value="players"><User className="mr-1 h-3.5 w-3.5" /> Jogadores ({filteredPlayers.length})</TabsTrigger>
               <TabsTrigger value="teams"><Users className="mr-1 h-3.5 w-3.5" /> Times ({filteredTeams.length})</TabsTrigger>
@@ -271,6 +284,9 @@ function BuscarPage() {
           </Tabs>
         </div>
 
+        <div className="mt-3">
+          <RefreshDataAction busy={loading} updatedAt={updatedAt} onRefresh={refresh} />
+        </div>
         <div className="mt-3">
           <FiltersPanel count={filterCount} onClear={clear}>
             <div className="space-y-4">
@@ -419,7 +435,7 @@ function BuscarPage() {
       </Card>
 
       {loading && <p role="status">Carregando cadastros…</p>}
-      {loadError && <div role="alert">Falha ao carregar cadastros. <Button variant="outline" onClick={() => setRetry(n => n + 1)}>Tentar novamente</Button></div>}
+      {loadError && <div role="alert">Falha ao carregar cadastros.</div>}
       {showPlayers && !loading && (
         <section>
           <SectionHeader icon={<User className="h-4 w-4" />} title="Jogadores" count={filteredPlayers.length} />

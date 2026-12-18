@@ -1,3 +1,4 @@
+import { RefreshDataAction } from "@/components/RefreshDataAction";
 import { LocalReservationList } from "@/components/LocalReservationList";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -141,8 +142,12 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
   const [activeTab, setActiveTab] = useState("");
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number>();
+  const loadGeneration = useRef(0);
 
   const load = useCallback(async (preferredId?: string) => {
+    const generation = ++loadGeneration.current;
     setLoadError(false);
     const { data: venues, error: venueError } = await supabase
       .from("venues" as never)
@@ -150,6 +155,7 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
       .eq("owner_user_id", ownerId)
       .order("created_at")
       .limit(1);
+    if (generation !== loadGeneration.current) return;
     if (venueError) {
       setLoadError(true);
       setLoadingData(false);
@@ -167,6 +173,7 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
         } as never)
         .select()
         .single();
+      if (generation !== loadGeneration.current) return;
       if (error) {
         setLoadError(true);
         setLoadingData(false);
@@ -182,6 +189,7 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
         .select("*")
         .eq("venue_id", v.id)
         .order("created_at");
+      if (generation !== loadGeneration.current) return;
       if (fieldsError) {
         setLoadError(true);
         setLoadingData(false);
@@ -201,6 +209,7 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
           .select("*")
           .in("sub_field_id", ids)
           .order("scheduled_at", { ascending: false });
+        if (generation !== loadGeneration.current) return;
         if (bookingsError) {
           setLoadError(true);
           setLoadingData(false);
@@ -214,8 +223,20 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
       setSubFields([]);
       setBookings([]);
     }
+    setUpdatedAt(Date.now());
     setLoadingData(false);
   }, [ownerId, activeProfile]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } catch {
+      setLoadError(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -274,7 +295,7 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
             Painel do <span className="text-gradient-primary">Proprietário</span>
           </h1>
           {venue && subFields.length > 0 && !loadError && (
-            <Button onClick={addSubField} disabled={adding} className="bg-gradient-primary text-primary-foreground">
+            <Button onClick={addSubField} disabled={adding || refreshing} className="bg-gradient-primary text-primary-foreground">
               <Plus className="mr-1 h-4 w-4" /> Adicionar Campo
             </Button>
           )}
@@ -284,10 +305,10 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
         </p>
       </header>
 
+      <RefreshDataAction busy={refreshing} disabled={adding} updatedAt={loadError ? undefined : updatedAt} onRefresh={refresh} />
       {loadError ? (
         <Card className="space-y-3 p-6 text-center">
           <p>Não foi possível carregar o painel.</p>
-          <Button variant="outline" onClick={() => void load()}>Tentar novamente</Button>
         </Card>
       ) : !venue ? (
         <Card className="space-y-3 p-8 text-center">
@@ -312,12 +333,12 @@ function OwnerFields({ ownerId, activeProfile }: { ownerId: string; activeProfil
         </Card>
       ) : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-card p-1">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-card p-1" aria-label="Campos do complexo">
             {subFields.map((sf) => (
               <TabsTrigger
                 key={sf.id}
                 value={sf.id}
-                className="max-w-full whitespace-normal text-left border border-border bg-surface text-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                className="max-w-full whitespace-normal text-left border border-border"
               >
                 <span className="min-w-0 break-words font-semibold">{sf.name}</span>
                 <span className="ml-2 shrink-0 text-[10px] font-mono">
@@ -359,7 +380,7 @@ function SubFieldPanel({
 
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="w-full">
-      <TabsList className="bg-surface">
+      <TabsList className="bg-surface" aria-label="Seções do campo">
         <TabsTrigger value="manage">
           <Building2 className="mr-1 h-4 w-4" /> Gerenciar
         </TabsTrigger>
@@ -774,11 +795,11 @@ function BookingsList({
                 {fieldTime.format(new Date(b.scheduled_at))} · {b.duration_minutes} min
               </div>
               <div className="text-sm font-semibold">
-                {b.status === "pending" && <span className="text-yellow-600">
+                {b.status === "pending" && <span className="text-warning">
                   {b.match_id && (Date.now() >= Date.parse(b.scheduled_at) || Date.now() - Date.parse(b.created_at) >= 31 * 60_000) ? "Expirada" : "Pendente"}
                 </span>}
-                {b.status === "confirmed" && <span className="text-green-600">Confirmada</span>}
-                {b.status === "cancelled" && <span className="text-red-600">Cancelada</span>}
+                {b.status === "confirmed" && <span className="text-success">Confirmada</span>}
+                {b.status === "cancelled" && <span className="text-destructive">Cancelada</span>}
               </div>
             </div>
             <div className="flex gap-1">

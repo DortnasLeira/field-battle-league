@@ -162,7 +162,7 @@ export function RefereeProfileEditor({ profile, referee, onSaved, onCancel }: {
           </div>
           <div className="sm:col-span-2 flex items-center justify-between rounded-md border border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2">
-              <Power className={cn("h-4 w-4", ref.active ? "text-emerald-500" : "text-amber-500")} />
+              <Power className={cn("h-4 w-4", ref.active ? "text-success" : "text-warning")} />
               <div>
                 <div className="text-sm font-semibold">{ref.active ? "Disponível" : "Indisponível"}</div>
                 <div className="text-[11px] text-muted-foreground">

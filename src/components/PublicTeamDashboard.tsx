@@ -146,7 +146,7 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
                 <Shield className="mr-1 h-3 w-3" /> Time
               </Badge>
               {team.verified && (
-                <Badge className="bg-gradient-to-r from-primary to-primary/70 text-background">
+                <Badge className="bg-gradient-to-r from-primary to-primary/70 text-primary-foreground">
                   <BadgeCheck className="mr-1 h-3 w-3" /> Time PRO
                 </Badge>
               )}
@@ -271,7 +271,7 @@ export function PublicTeamDashboard({ team, isVisitor = false }: { team: TeamRow
             const my = home ? m.home_score! : m.away_score!;
             const opp = home ? m.away_score! : m.home_score!;
             const result = my > opp ? "V" : my < opp ? "D" : "E";
-            const color = result === "V" ? "bg-emerald-500/15 text-emerald-500" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
+            const color = result === "V" ? "bg-success/15 text-success" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
             const homeT = m.home_team_id ? teamsById[m.home_team_id] : null;
             const awayT = m.away_team_id ? teamsById[m.away_team_id] : null;
             return (
