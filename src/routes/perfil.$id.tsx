@@ -191,7 +191,7 @@ function PublicProfilePage() {
                 </Badge>
               </div>
               {profile.nickname && (
-                <p className="font-mono text-sm uppercase tracking-[0.2em] text-primary/80">
+                <p className="font-mono text-sm uppercase tracking-[0.2em] text-primary-ink">
                   @{profile.nickname}
                 </p>
               )}

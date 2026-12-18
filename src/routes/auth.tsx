@@ -71,7 +71,7 @@ function AuthPage() {
         </div>
 
         <Tabs defaultValue="signin">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-2" aria-label="Acesso à conta">
             <TabsTrigger value="signin" disabled={loading}>Entrar</TabsTrigger>
             <TabsTrigger value="signup" disabled={loading}>Criar conta</TabsTrigger>
           </TabsList>

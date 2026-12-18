@@ -139,11 +139,11 @@ function FieldDetailsPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-card via-card/40 to-transparent" />
           <div className="absolute bottom-3 right-3">
             {sf.active ? (
-              <Badge className="border-emerald-500/40 bg-emerald-500/15 text-emerald-500">
+              <Badge className="border-success/40 bg-success/15 text-success">
                 <CheckCircle2 className="mr-1 h-3 w-3" /> Ativo
               </Badge>
             ) : (
-              <Badge variant="outline" className="border-amber-500/40 text-amber-500">
+              <Badge variant="outline" className="border-warning/40 text-warning">
                 <XCircle className="mr-1 h-3 w-3" /> Inativo
               </Badge>
             )}
@@ -196,13 +196,13 @@ function FieldDetailsPage() {
           <div className="flex items-center gap-2 font-display text-2xl uppercase">
             {sf.active ? (
               <>
-                <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-                <span className="text-emerald-500">Ativo</span>
+                <CheckCircle2 className="h-6 w-6 text-success" />
+                <span className="text-success">Ativo</span>
               </>
             ) : (
               <>
-                <XCircle className="h-6 w-6 text-amber-500" />
-                <span className="text-amber-500">Inativo</span>
+                <XCircle className="h-6 w-6 text-warning" />
+                <span className="text-warning">Inativo</span>
               </>
             )}
           </div>

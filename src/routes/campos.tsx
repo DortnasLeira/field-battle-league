@@ -1,3 +1,4 @@
+import { RefreshDataAction } from "@/components/RefreshDataAction";
 import { LocalBookingSimulation } from "@/components/LocalBookingSimulation";
 import { distanceKm, type Coordinates } from "@/lib/venueDistance";
 import { venueAmenities } from "@/lib/venueAmenities";
@@ -101,7 +102,7 @@ function CamposPage() {
       longitude?: number | null;
     }[]
   >([]);
-  const [result, setResult] = useState<{ key: string; slots: Slot[]; failed?: boolean }>();
+  const [result, setResult] = useState<{ key: string; slots: Slot[]; failed?: boolean; updatedAt?: number }>();
   const [refresh, setRefresh] = useState(0);
   const [localAgenda, setLocalAgenda] = useState<
     Record<string, { id: string; starts: number; duration: number }[]>
@@ -176,7 +177,7 @@ function CamposPage() {
                 ).price,
             ).reduce((sum, price) => sum + Math.round(price * 100), 0) / 100,
         }));
-        if (current) setResult({ key, slots });
+        if (current) setResult({ key, slots, updatedAt: Date.now() });
       } catch {
         if (current) setResult({ key, slots: [], failed: true });
       }
@@ -477,16 +478,14 @@ function CamposPage() {
           </div>
         </section>
       )}
+      {submitted && (
+        <RefreshDataAction busy={result?.key !== key} updatedAt={result?.key === key ? result.updatedAt : undefined} onRefresh={retry} />
+      )}
       {submitted &&
         (result?.key !== key ? (
           <p role="status">Consultando a agenda…</p>
         ) : result.failed ? (
-          <div role="alert">
-            Não foi possível consultar a agenda.{" "}
-            <Button variant="outline" onClick={retry}>
-              Tentar novamente
-            </Button>
-          </div>
+          <div role="alert">Não foi possível consultar a agenda.</div>
         ) : (
           <section>
             <h2 className="mb-4 font-display text-xl">

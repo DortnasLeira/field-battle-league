@@ -2,22 +2,31 @@ import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "@/lib/utils";
+import { useMagneticScrub } from "@/lib/useMagneticScrub";
 
 const Tabs = TabsPrimitive.Root;
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    className={cn(
-      "inline-flex max-w-full min-h-9 flex-wrap items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
-      className,
-    )}
-    {...props}
-  />
-));
+>(({ className, children, ...props }, ref) => {
+  const track = useMagneticScrub<HTMLDivElement>("tabs");
+  React.useImperativeHandle(ref, () => track.current!, []);
+  return (
+    <TabsPrimitive.List
+      ref={track}
+      className={cn(
+        "magnetic-track inline-flex max-w-full min-h-9 flex-wrap items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+        className,
+      )}
+      data-magnetic-selector
+      {...props}
+    >
+      <span className="magnetic-thumb" aria-hidden="true" />
+      {children}
+    </TabsPrimitive.List>
+  );
+});
 TabsList.displayName = TabsPrimitive.List.displayName;
 
 const TabsTrigger = React.forwardRef<

@@ -54,8 +54,8 @@ export function TeamDashboard({ team }: { team: Team }) {
               <Badge className="bg-primary/15 text-primary hover:bg-primary/20">
                 <Shield className="mr-1 h-3 w-3" /> Time
               </Badge>
-              <Badge variant="outline" className="border-border text-emerald-500">
-                <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500" /> Ativo
+              <Badge variant="outline" className="border-border text-success">
+                <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-success" /> Ativo
               </Badge>
               <Badge variant="outline" className="border-border">
                 <Star className="mr-1 h-3 w-3 text-primary" /> Desde {team.founded}
@@ -110,7 +110,7 @@ export function TeamDashboard({ team }: { team: Team }) {
             const my = home ? m.homeScore! : m.awayScore!;
             const opp = home ? m.awayScore! : m.homeScore!;
             const result = my > opp ? "V" : my < opp ? "D" : "E";
-            const color = result === "V" ? "bg-emerald-500/15 text-emerald-500" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
+            const color = result === "V" ? "bg-success/15 text-success" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
             return (
               <div key={m.id} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
                 <div className={cn("flex h-8 w-8 items-center justify-center rounded-md font-display text-sm font-bold", color)}>{result}</div>

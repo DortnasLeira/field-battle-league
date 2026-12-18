@@ -271,7 +271,7 @@ export function PublicPlayerDashboard({ profile, isVisitor = false }: { profile:
             const my = isHome ? m.home_score! : m.away_score!;
             const opp = isHome ? m.away_score! : m.home_score!;
             const result = my > opp ? "V" : my < opp ? "D" : "E";
-            const resultColor = result === "V" ? "bg-emerald-500/15 text-emerald-500" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
+            const resultColor = result === "V" ? "bg-success/15 text-success" : result === "D" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
             const homeT = m.home_team_id ? teamsById[m.home_team_id] : null;
             const awayT = m.away_team_id ? teamsById[m.away_team_id] : null;
             return (

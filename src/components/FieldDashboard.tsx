@@ -397,7 +397,7 @@ export function FieldDashboard({ profile, startEditing }: { profile: UserProfile
                     {sf.available_times.length} hor. · {sf.available_days.length} dias
                   </div>
                   {!sf.active && (
-                    <Badge variant="outline" className="border-amber-500/40 text-amber-500 text-[10px]">
+                    <Badge variant="outline" className="border-warning/40 text-warning text-[10px]">
                       Inativo
                     </Badge>
                   )}
@@ -470,7 +470,7 @@ export function FieldDashboard({ profile, startEditing }: { profile: UserProfile
               />
               {!a.unlocked && (
                 <p className="text-[11px] text-muted-foreground">
-                  <span className="font-mono uppercase tracking-wider text-primary/80">Falta:</span>{" "}
+                  <span className="font-mono uppercase tracking-wider text-primary-ink">Falta:</span>{" "}
                   {a.remaining}
                 </p>
               )}

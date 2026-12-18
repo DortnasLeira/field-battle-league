@@ -222,7 +222,7 @@ function DesafiosPage() {
       </FiltersPanel>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="bg-surface">
+        <TabsList className="bg-surface" aria-label="Situação dos desafios">
           <TabsTrigger disabled={loading} value="received" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-glow">
             <Inbox className="mr-2 h-4 w-4" /> Recebidos
             {pendingReceived > 0 && <span className="ml-2 rounded-full border border-current px-1.5 text-[10px] font-bold">{pendingReceived}</span>}
