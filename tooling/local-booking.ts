@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { Plugin } from "vite";
+import { splitAmount, type LocalReimbursement } from "../src/lib/localReimbursements";
 
 const route = "/__local_booking";
 const holdMs = 15 * 60_000;
@@ -32,14 +33,14 @@ class RequestError extends Error {
   }
 }
 
-async function readBody(request: IncomingMessage) {
+async function readBody(request: IncomingMessage, allowEmpty = false) {
   let value = "";
   for await (const chunk of request) {
     value += chunk;
     if (value.length > 4096) throw new RequestError(413, "Dados acima do limite.");
   }
   try {
-    return JSON.parse(value);
+    return allowEmpty && !value ? {} : JSON.parse(value);
   } catch {
     throw new RequestError(400, "Dados inválidos.");
   }
@@ -65,6 +66,10 @@ export function localBookingPlugin(): Plugin {
         CREATE TABLE IF NOT EXISTS share (
           id TEXT PRIMARY KEY, booking TEXT NOT NULL REFERENCES booking(id), position INTEGER NOT NULL,
           amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS reimbursement (
+          id TEXT PRIMARY KEY, booking TEXT NOT NULL REFERENCES booking(id), position INTEGER NOT NULL,
+          amount INTEGER NOT NULL, received INTEGER NOT NULL DEFAULT 0, UNIQUE (booking, position)
         );
         CREATE TABLE IF NOT EXISTS referee_order (
           booking TEXT PRIMARY KEY REFERENCES booking(id), starts INTEGER NOT NULL, fee INTEGER NOT NULL
@@ -134,12 +139,20 @@ export function localBookingPlugin(): Plugin {
         };
       }
 
-      function summary(row: Booking) {
+      function reimbursements(id: string): LocalReimbursement[] {
+        const rows = db.prepare(
+          "SELECT id, position, amount, received FROM reimbursement WHERE booking=? ORDER BY position",
+        ).all(id) as unknown as (Omit<LocalReimbursement, "received"> & { received: number })[];
+        return rows.map((row) => ({ ...row, received: Boolean(row.received) }));
+      }
+
+      function summary(row: Booking, viewer?: unknown) {
         const shares = db
           .prepare("SELECT id, amount, paid FROM share WHERE booking = ? ORDER BY position")
           .all(row.id) as Share[];
         return {
           ...detail(row),
+          reimbursements: row.player_id && row.player_id === viewer ? reimbursements(row.id) : [],
           referee: Boolean(row.referee),
           refereeConfirmed: Boolean(
             row.status === "confirmed" &&
@@ -154,6 +167,7 @@ export function localBookingPlugin(): Plugin {
           field,
           startsAt,
           count,
+          reimbursementCount,
           priceCents,
           referee,
           durationMinutes,
@@ -178,9 +192,13 @@ export function localBookingPlugin(): Plugin {
           typeof count !== "number" ||
           !Number.isInteger(count) ||
           (count !== 1 && (count < 6 || count > 22)) ||
+          (reimbursementCount !== undefined &&
+            (count !== 1 || !playerId || typeof reimbursementCount !== "number" ||
+              !Number.isInteger(reimbursementCount) || reimbursementCount < 2 || reimbursementCount > 22)) ||
           typeof priceCents !== "number" ||
           !Number.isSafeInteger(priceCents) ||
           priceCents < count ||
+          (typeof reimbursementCount === "number" && priceCents + (referee ? refereeFee : 0) < reimbursementCount) ||
           priceCents > 10000000
         ) {
           throw new RequestError(400, "Dados do horário ou do rateio inválidos.");
@@ -234,11 +252,16 @@ export function localBookingPlugin(): Plugin {
           "INSERT INTO share (id,booking,position,amount) VALUES (?, ?, ?, ?)",
         );
         for (let i = 0; i < count; i++)
-          insert.run(randomUUID(), id, i, Math.floor(total / count) + Number(i < total % count));
-        return summary(booking(id));
+          insert.run(randomUUID(), id, i, splitAmount(total, count, i));
+        if (typeof reimbursementCount === "number") {
+          const add = db.prepare("INSERT INTO reimbursement (id,booking,position,amount) VALUES (?, ?, ?, ?)");
+          for (let position = 1; position < reimbursementCount; position++)
+            add.run(randomUUID(), id, position, splitAmount(total, reimbursementCount, position));
+        }
+        return summary(booking(id), playerId);
       }
 
-      function pay(id: string, shareId: string) {
+      function pay(id: string, shareId: string, viewer?: unknown) {
         const row = booking(id);
         const share = db
           .prepare("SELECT paid FROM share WHERE id=? AND booking=?")
@@ -246,7 +269,7 @@ export function localBookingPlugin(): Plugin {
         if (!share) throw new RequestError(404, "Cota de teste não encontrada.");
         if (row.status === "expired" || row.status === "cancelled")
           throw new RequestError(409, "Esta reserva de teste está encerrada.");
-        if (share.paid) return summary(row);
+        if (share.paid) return summary(row, viewer);
         db.prepare("UPDATE share SET paid=1 WHERE id=?").run(shareId);
         if (!db.prepare("SELECT 1 FROM share WHERE booking=? AND paid=0").get(id)) {
           if (row.referee)
@@ -257,7 +280,20 @@ export function localBookingPlugin(): Plugin {
             );
           db.prepare("UPDATE booking SET status='confirmed' WHERE id=?").run(id);
         }
-        return summary(booking(id));
+        return summary(booking(id), viewer);
+      }
+
+      function recordReimbursement(id: string, item: string, player: unknown, received: unknown) {
+        const row = booking(id);
+        if (!row.player_id || row.player_id !== player)
+          throw new RequestError(403, "Apenas o responsável pode registrar o reembolso.");
+        if (row.status !== "confirmed")
+          throw new RequestError(409, "Os reembolsos podem ser registrados enquanto a reserva estiver confirmada.");
+        if (typeof received !== "boolean") throw new RequestError(400, "Status de reembolso inválido.");
+        const result = db.prepare("UPDATE reimbursement SET received=? WHERE booking=? AND id=?")
+          .run(Number(received), id, item);
+        if (!result.changes) throw new RequestError(404, "Reembolso não encontrado.");
+        return { reimbursements: reimbursements(id) };
       }
 
       function cancel(id: string, player: unknown) {
@@ -275,7 +311,7 @@ export function localBookingPlugin(): Plugin {
           db
             .prepare("SELECT * FROM booking WHERE " + column + "=? ORDER BY starts DESC")
             .all(account) as Booking[]
-        ).map(detail);
+        ).map((row) => ({ ...detail(row), ...(column === "player_id" && { reimbursements: reimbursements(row.id) }) }));
       }
       server.middlewares.use(route, async (request, response) => {
         const socket = request.socket.remoteAddress;
@@ -296,7 +332,11 @@ export function localBookingPlugin(): Plugin {
           const match = /^\/([a-f0-9-]+)(?:\/([a-f0-9-]+))?$/.exec(path);
           let result;
           const cancelMatch = /^\/([a-f0-9-]+)\/cancel$/.exec(path);
-          if (request.method === "POST" && cancelMatch) {
+          const reimbursementMatch = /^\/([a-f0-9-]+)\/reimbursements\/([a-f0-9-]+)$/.exec(path);
+          if (request.method === "POST" && reimbursementMatch) {
+            const body = await readBody(request);
+            result = transact(() => recordReimbursement(reimbursementMatch[1], reimbursementMatch[2], body?.playerId, body?.received));
+          } else if (request.method === "POST" && cancelMatch) {
             const body = await readBody(request);
             result = transact(() => cancel(cancelMatch[1], body?.playerId));
           } else if (request.method === "GET" && ["/player", "/referee", "/owner"].includes(path)) {
@@ -321,9 +361,10 @@ export function localBookingPlugin(): Plugin {
             result = transact(() => reserve(body));
             response.statusCode = 201;
           } else if (request.method === "GET" && match && !match[2]) {
-            result = transact(() => summary(booking(match[1])));
+            result = transact(() => summary(booking(match[1]), url.searchParams.get("playerId")));
           } else if (request.method === "POST" && match?.[2]) {
-            result = transact(() => pay(match[1], match[2]));
+            const body = await readBody(request, true);
+            result = transact(() => pay(match[1], match[2], body?.playerId));
           } else throw new RequestError(404, "Operação de teste não encontrada.");
           response.end(JSON.stringify(result));
         } catch (error) {

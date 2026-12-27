@@ -5,6 +5,7 @@ import { venueAmenities } from "@/lib/venueAmenities";
 import { Search as SearchIcon, MapPin, Clock } from "lucide-react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ type Search = {
   time?: string;
   field?: string;
   slot?: string;
+  repeat?: boolean;
 };
 export const Route = createFileRoute("/campos")({
   validateSearch: (s: Record<string, unknown>): Search => ({
@@ -33,6 +35,7 @@ export const Route = createFileRoute("/campos")({
     date: typeof s.date === "string" && /^\d{4}-\d\d-\d\d$/.test(s.date) ? s.date : undefined,
     time: clock(s.time),
     slot: clock(s.slot),
+    repeat: s.repeat === true || undefined,
     field: typeof s.field === "string" ? s.field : undefined,
   }),
   head: () => ({ meta: [{ title: "Encontrar um campo — PeladaPro" }] }),
@@ -66,6 +69,18 @@ type Slot = {
   price: number;
   duration_minutes: number;
 };
+function slotPrice(row: { duration_minutes: number; base_price: number; pricing_rules: unknown; starts_at: string }) {
+  return Array.from(
+      { length: row.duration_minutes === 120 ? 2 : 1 },
+      (_, hour) =>
+        computeVenueSlotPrice(
+          row.base_price,
+          parsePricingRules(row.pricing_rules),
+          new Date(new Date(row.starts_at).getTime() + hour * 3_600_000).toISOString(),
+        ).price,
+    ).reduce((sum, price) => sum + Math.round(price * 100), 0) / 100;
+}
+
 function CamposPage() {
   const params = Route.useSearch();
   const navigate = useNavigate();
@@ -107,6 +122,7 @@ function CamposPage() {
   const [localAgenda, setLocalAgenda] = useState<
     Record<string, { id: string; starts: number; duration: number }[]>
   >({});
+  const [agendaCheck, setAgendaCheck] = useState<{ key: string; failed: boolean }>();
   const [checkout, setCheckout] = useState(false);
   const key = JSON.stringify([params.city, params.date, refresh]);
   useEffect(() => {
@@ -166,16 +182,7 @@ function CamposPage() {
         if (error) throw error;
         const slots = (data ?? []).map((row) => ({
           ...row,
-          price:
-            Array.from(
-              { length: row.duration_minutes === 120 ? 2 : 1 },
-              (_, hour) =>
-                computeVenueSlotPrice(
-                  row.base_price,
-                  parsePricingRules(row.pricing_rules),
-                  new Date(new Date(row.starts_at).getTime() + hour * 3_600_000).toISOString(),
-                ).price,
-            ).reduce((sum, price) => sum + Math.round(price * 100), 0) / 100,
+          price: slotPrice(row),
         }));
         if (current) setResult({ key, slots, updatedAt: Date.now() });
       } catch {
@@ -190,6 +197,7 @@ function CamposPage() {
   const submitted = !!params.city && !!params.date;
   const slots = result?.key === key ? result.slots : [];
   const fieldsKey = [...new Set(slots.map((slot) => slot.field_id))].join("|");
+  const agendaKey = JSON.stringify([key, fieldsKey]);
   useEffect(() => {
     if (!localSimulation || !fieldsKey) return;
     const controller = new AbortController();
@@ -204,9 +212,12 @@ function CamposPage() {
             return [field, await res.json()] as const;
           }),
         );
-        if (!controller.signal.aborted) setLocalAgenda(Object.fromEntries(entries));
+        if (!controller.signal.aborted) {
+          setLocalAgenda(Object.fromEntries(entries));
+          setAgendaCheck({ key: agendaKey, failed: false });
+        }
       } catch {
-        /* O servidor confirma o bloqueio ao reservar. */
+        if (!controller.signal.aborted) setAgendaCheck({ key: agendaKey, failed: true });
       }
     }
     void loadAgenda();
@@ -215,7 +226,7 @@ function CamposPage() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [localSimulation, fieldsKey]);
+  }, [localSimulation, fieldsKey, agendaKey]);
   function blockedInLocalAgenda(slot: Slot) {
     if (!localSimulation) return false;
     const start = Date.parse(slot.starts_at);
@@ -291,7 +302,11 @@ function CamposPage() {
       a.slot_time.localeCompare(b.slot_time) ||
       a.field_name.localeCompare(b.field_name),
   );
-  const selected = slots.find((s) => s.field_id === params.field && s.slot_time === params.slot);
+  const requestedSlot = slots.find((s) => s.field_id === params.field && s.slot_time === params.slot);
+  const weeklyBooking = params.repeat && localSimulation;
+  const agendaReady = agendaCheck?.key === agendaKey && !agendaCheck.failed;
+  const selected = !params.repeat || (weeklyBooking && agendaReady && requestedSlot && !blockedInLocalAgenda(requestedSlot))
+    ? requestedSlot : undefined;
   const fieldSlots = selected
     ? options
         .filter((slot) => slot.field_id === selected.field_id)
@@ -301,7 +316,7 @@ function CamposPage() {
     setCheckout(false);
     void navigate({
       to: "/campos",
-      search: { ...params, field: undefined, slot: undefined },
+      search: { ...params, field: undefined, slot: undefined, repeat: undefined },
       replace: true,
     });
   };
@@ -478,6 +493,15 @@ function CamposPage() {
           </div>
         </section>
       )}
+      {weeklyBooking && result?.key === key && !result.failed && !selected && (
+        <Card className="space-y-2 p-4" role="status">
+          <p>{!requestedSlot || (agendaReady && blockedInLocalAgenda(requestedSlot))
+            ? "O campo e horário da última reserva estão indisponíveis para a data selecionada. Escolha outro horário ou ajuste a data."
+            : agendaCheck?.key === agendaKey && agendaCheck.failed
+              ? "Não foi possível verificar a agenda local. Atualize a busca para tentar novamente."
+              : "Verificando a disponibilidade para a próxima pelada…"}</p>
+        </Card>
+      )}
       {submitted && (
         <RefreshDataAction busy={result?.key !== key} updatedAt={result?.key === key ? result.updatedAt : undefined} onRefresh={retry} />
       )}
@@ -547,7 +571,7 @@ function CamposPage() {
                         setCheckout(false);
                         void navigate({
                           to: "/campos",
-                          search: { ...params, field: s.field_id, slot: s.slot_time },
+                          search: { ...params, field: s.field_id, slot: s.slot_time, repeat: undefined },
                         });
                       }}
                     >
@@ -632,6 +656,21 @@ function CamposPage() {
                   venueName={selected.venue_name}
                   playerId={session.user.id}
                   startsAt={selected.starts_at}
+                  beforeReserve={weeklyBooking ? async () => {
+                    const { data, error } = await supabase.rpc("search_field_slots", {
+                      _city: selected.city,
+                      _day: params.date!,
+                    });
+                    if (error) throw new Error("Não foi possível verificar a disponibilidade. Tente novamente.");
+                    const current = data?.find((slot) => slot.field_id === selected.field_id && slot.slot_time === selected.slot_time);
+                    if (!current || Date.parse(current.starts_at) !== Date.parse(selected.starts_at) ||
+                      current.duration_minutes !== selected.duration_minutes || slotPrice(current) !== selected.price) {
+                      toast.info("O horário ou o preço mudou. Confira a agenda atualizada.");
+                      retry();
+                      return false;
+                    }
+                    return true;
+                  } : undefined}
                 />
               ) : checkout ? (
                 <BookingStripeCheckout
