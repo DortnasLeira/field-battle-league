@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useRef, useState } from "react";
+import { LocalReimbursementTracker } from "@/components/LocalReimbursementTracker";
+import { splitAmount, type LocalReimbursement } from "@/lib/localReimbursements";
 import { Button } from "@/components/ui/button";
 
 const format = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -10,6 +12,7 @@ type Group = {
   status: "pending" | "confirmed" | "expired" | "cancelled";
   expires: number;
   refereeConfirmed: boolean;
+  reimbursements: LocalReimbursement[];
   shares: { id: string; amount: number; paid: boolean }[];
 };
 
@@ -35,6 +38,7 @@ export function LocalBookingSimulation({
   fieldName,
   venueName,
   playerId,
+  beforeReserve,
 }: {
   price: number;
   fieldId: string;
@@ -43,6 +47,7 @@ export function LocalBookingSimulation({
   fieldName: string;
   venueName: string;
   playerId: string;
+  beforeReserve?: () => Promise<boolean>;
 }) {
   const [referee, setReferee] = useState(false);
   const [referees, setReferees] = useState<{ referee_id: string; display_name: string }[]>([]);
@@ -62,7 +67,8 @@ export function LocalBookingSimulation({
       active = false;
     };
   }, [referee]);
-  const [split, setSplit] = useState(true);
+  const [payment, setPayment] = useState<"direct" | "responsible">("direct");
+  const [groupSize, setGroupSize] = useState(1);
   const [players, setPlayers] = useState(14);
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState("");
@@ -77,7 +83,7 @@ export function LocalBookingSimulation({
     async function refresh() {
       try {
         const version = ++refreshVersion.current;
-        const updated = await bookingRequest("/" + id);
+        const updated = await bookingRequest("/" + id + "?playerId=" + encodeURIComponent(playerId));
         if (active && version === refreshVersion.current) setGroup(updated);
       } catch (cause) {
         if (active && !bookingId)
@@ -90,13 +96,14 @@ export function LocalBookingSimulation({
       active = false;
       window.clearInterval(timer);
     };
-  }, [key, bookingId, busy]);
+  }, [key, bookingId, busy, playerId]);
 
   async function mutate(path: string, data: object) {
     refreshVersion.current++;
     setBusy(true);
     setError("");
     try {
+      if (path === "/" && beforeReserve && !(await beforeReserve())) return;
       const updated = await bookingRequest(path, data);
       localStorage.setItem(key, updated.id);
       setGroup(updated);
@@ -108,9 +115,11 @@ export function LocalBookingSimulation({
   }
 
   const cents = Math.round(price * 100) + (referee ? REFEREE_CENTS : 0);
-  const count = split ? players : 1;
-  const base = Math.floor(cents / count);
-  const remainder = cents % count;
+  const direct = payment === "direct";
+  const count = direct ? players : 1;
+  const groupCount = direct ? players : groupSize;
+  const smallest = splitAmount(cents, groupCount, groupCount - 1);
+  const largest = splitAmount(cents, groupCount, 0);
 
   if (group) {
     const confirmed = group.status === "confirmed";
@@ -129,7 +138,9 @@ export function LocalBookingSimulation({
                 : "Aguardando pagamentos de teste"}
         </p>
         <p className="text-sm text-muted-foreground">
-          {paidCount} de {group.shares.length} cotas pagas
+          {group.shares.length === 1
+            ? (paidCount ? "Pagamento integral registrado" : "Aguardando o pagamento integral")
+            : `${paidCount} de ${group.shares.length} cotas pagas`}
           {group.refereeConfirmed ? " · contratação do árbitro de teste confirmada" : ""}.
           Referências de teste sem valor bancário.
         </p>
@@ -162,13 +173,25 @@ export function LocalBookingSimulation({
                 size="sm"
                 variant="outline"
                 disabled={busy || share.paid || expired || cancelled}
-                onClick={() => void mutate("/" + group.id + "/" + share.id, {})}
+                onClick={() => void mutate("/" + group.id + "/" + share.id, { playerId })}
               >
                 {share.paid ? "Pago no teste" : "Simular pagamento"}
               </Button>
             </li>
           ))}
         </ul>
+        {paidCount === 1 && (confirmed || cancelled) && group.reimbursements.length > 0 && (
+          <LocalReimbursementTracker
+            bookingId={group.id}
+            playerId={playerId}
+            items={group.reimbursements}
+            editable={confirmed}
+            onChange={(items) => {
+              refreshVersion.current++;
+              setGroup((current) => current && { ...current, reimbursements: items });
+            }}
+          />
+        )}
         {(expired || cancelled) && (
           <Button
             variant="outline"
@@ -220,15 +243,18 @@ export function LocalBookingSimulation({
         </label>
       )}
       <div className="space-y-3 rounded-xl bg-nav p-4 text-nav-foreground">
-        <label className="flex items-center gap-2 font-semibold">
-          <input
-            type="checkbox"
-            checked={split}
-            onChange={(event) => setSplit(event.target.checked)}
-          />{" "}
-          Dividir racha via Pix de teste
-        </label>
-        {split && (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 font-semibold">Forma de pagamento</legend>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="local-payment" checked={direct} onChange={() => setPayment("direct")} />
+            Rateio direto
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="local-payment" checked={!direct} onChange={() => setPayment("responsible")} />
+            Responsável paga tudo
+          </label>
+        </fieldset>
+        {direct ? (
           <label className="grid gap-1 text-sm">
             Atletas ({players})
             <input
@@ -239,22 +265,38 @@ export function LocalBookingSimulation({
               onChange={(event) => setPlayers(Number(event.target.value))}
             />
           </label>
+        ) : (
+          <label className="grid gap-1 text-sm">
+            Total de jogadores, incluindo o responsável
+            <select className="rounded-md border bg-background p-2 text-foreground" value={groupSize}
+              onChange={(event) => setGroupSize(Number(event.target.value))}>
+              <option value={1}>1 · só o responsável</option>
+              {Array.from({ length: 21 }, (_, i) => i + 2).map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </label>
         )}
         <div className="flex flex-wrap justify-between gap-3 border-t border-white/20 pt-2">
           <span>
             Total <strong>{format.format(cents / 100)}</strong>
           </span>
-          {split && (
+          {groupCount > 1 && (
             <span>
-              Cota{" "}
+              {direct ? "Cota" : "Reembolso por jogador"}{" "}
               <strong>
-                {format.format(base / 100)}
-                {remainder > 0 && ` a ${format.format((base + 1) / 100)}`}
+                {format.format(smallest / 100)}
+                {largest !== smallest && ` a ${format.format(largest / 100)}`}
               </strong>
             </span>
           )}
         </div>
       </div>
+      {!direct && groupSize > 1 && (
+        <p className="text-sm text-muted-foreground">
+          O responsável confirma a reserva com um pagamento. Depois, registre em Meu perfil o que cada jogador devolveu.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <Button
         className="w-full"
@@ -272,6 +314,7 @@ export function LocalBookingSimulation({
               ? referees.find((item) => item.referee_id === refereeId)?.display_name
               : undefined,
             count,
+            reimbursementCount: !direct && groupSize > 1 ? groupSize : undefined,
             priceCents: Math.round(price * 100),
             referee,
           })
